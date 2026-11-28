@@ -376,6 +376,15 @@ AddTest("TestEzMath_IsEqual<int64_t>")
 AddTest("TestEzMath_IsEqual<uint64_t>")
 
 ##########################################################
+##### TESTS EzMinMaxOf ###################################
+##########################################################
+
+AddTest("TestEzMinMaxOf_Integers")
+AddTest("TestEzMinMaxOf_Floats")
+AddTest("TestEzMinMaxOf_Constexpr")
+AddTest("TestEzMinMaxOf_SurviveTheWindowsMacros")
+
+##########################################################
 ##### TESTS EzAABBCC #####################################
 ##########################################################
 

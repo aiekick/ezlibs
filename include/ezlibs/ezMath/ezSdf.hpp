@@ -61,7 +61,7 @@ inline T sdfToBox(const vec2<T>& aPoint, const AABB<T>& aBox) {
 template <typename T>
 inline T sdfToBoxes(const vec2<T>& aPoint, const std::vector<AABB<T>>& aBoxes) {
     if (aBoxes.empty()) {
-        return std::numeric_limits<T>::max();
+        return ez::math::maxOf<T>();
     }
     T best = sdfToBox(aPoint, aBoxes[0]);
     for (size_t boxIndex = 1U; boxIndex < aBoxes.size(); ++boxIndex) {

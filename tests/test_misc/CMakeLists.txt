@@ -335,6 +335,12 @@ AddTest("TestEzExpected_NoDefaultCtorRequired")
 AddTest("TestEzExpected_DestroysWhatItHolds")
 
 ##########################################################
+##### TESTS EzWindowsMacros ##############################
+##########################################################
+
+AddTest("TestEzWindowsMacros_ArgsAndSdfSurviveTheMacros")
+
+##########################################################
 ##### TESTS EzPlugin #####################################
 ##########################################################
 
