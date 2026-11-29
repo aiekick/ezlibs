@@ -30,7 +30,7 @@ declares tools; the client lists them and calls them.
 |`http.hpp`|Reads one HTTP/1.1 request, writes one response (no chunked body, no keep-alive)|
 |`json.hpp`|The JSON value: reads any valid JSON text, writes compact JSON, keeps the key order|
 |`jsonrpc.hpp`|JSON-RPC 2.0 messages as MCP uses them (no batch)|
-|`png.hpp`|Writes an RGBA 8 bits image as an uncompressed PNG|
+|`png.hpp`|Writes an RGBA 8 bits image as a PNG, deflated (LZ77 over a 32 KiB window, fixed Huffman codes): a ui capture shrinks 15 to 120 times|
 |`base64.hpp`|Base64 encoding of an image inside a tool result|
 
 `socket.hpp` includes `ezOS.hpp` for the platform defines.
