@@ -4,6 +4,7 @@
 #include <TestEzFdGraph.h>
 #include <TestEzXml.h>
 #include <TestEzStr.h>
+#include <TestEzVariant.h>
 #include <TestEzStackString.h>
 #include <TestEzCnt.h>
 #include <TestEzFigFont.h>
@@ -33,6 +34,7 @@ bool TestMisc(const std::string& vTest) {
     else IfTestCollectionExist(TestEzGraph);
     else IfTestCollectionExist(TestEzXml);
     else IfTestCollectionExist(TestEzStr);
+    else IfTestCollectionExist(TestEzVariant);
     else IfTestCollectionExist(TestEzStackString);
     else IfTestCollectionExist(TestEzCnt);
     else IfTestCollectionExist(TestEzFigFont);

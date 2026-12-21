@@ -34,6 +34,8 @@ SOFTWARE.
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <locale>
+#include <sstream>
 #include <cstdint>
 
 namespace ez {
@@ -41,6 +43,19 @@ namespace ez {
 template <typename T>
 class variant {
 private:
+    // the leading number of a text, written with a dot whatever the locale : 0 when the text starts with none.
+    // what atof / atoi read, without their dependence on the c locale of the process
+    template <typename N>
+    static N m_readNumber(const std::string& vText) {
+        std::istringstream stream(vText);
+        stream.imbue(std::locale::classic());
+        N res = 0;
+        if (!(stream >> res)) {
+            return 0;
+        }
+        return res;
+    }
+
     std::string inputtype;  // type of input data
     std::string datatype;   // real type corresponding to the data
 
@@ -410,47 +425,39 @@ public:
         }
         return set_string_value;
     }
+    // the number is read with a dot, whatever the locale of the app, which is left as it is.
+    // vLocalToRetablish is kept for the callers, it has nothing left to restore
     float GetF(const char* vLocalToRetablish = nullptr) const {
+        (void)vLocalToRetablish;
         if (inputtype == "string") {
-            std::setlocale(LC_NUMERIC, "C");
-            auto res = (float)std::atof(string_value.c_str());
-            if (vLocalToRetablish) {
-                std::setlocale(LC_NUMERIC, vLocalToRetablish);
-            }
-            return res;
+            return m_readNumber<float>(string_value);
         }
         return float_value;
     }
+    // the number is read with a dot, whatever the locale of the app, which is left as it is.
+    // vLocalToRetablish is kept for the callers, it has nothing left to restore
     double GetD(const char* vLocalToRetablish = nullptr) const {
+        (void)vLocalToRetablish;
         if (inputtype == "string") {
-            std::setlocale(LC_NUMERIC, "C");
-            auto res = (double)std::atof(string_value.c_str());
-            if (vLocalToRetablish) {
-                std::setlocale(LC_NUMERIC, vLocalToRetablish);
-            }
-            return res;
+            return m_readNumber<double>(string_value);
         }
         return double_value;
     }
+    // the number is read with a dot, whatever the locale of the app, which is left as it is.
+    // vLocalToRetablish is kept for the callers, it has nothing left to restore
     int GetI(const char* vLocalToRetablish = nullptr) const {
+        (void)vLocalToRetablish;
         if (inputtype == "string") {
-            std::setlocale(LC_NUMERIC, "C");
-            auto res = std::atoi(string_value.c_str());
-            if (vLocalToRetablish) {
-                std::setlocale(LC_NUMERIC, vLocalToRetablish);
-            }
-            return res;
+            return m_readNumber<int>(string_value);
         }
         return int_value;
     }
+    // the number is read with a dot, whatever the locale of the app, which is left as it is.
+    // vLocalToRetablish is kept for the callers, it has nothing left to restore
     long GetL(const char* vLocalToRetablish = nullptr) const {
+        (void)vLocalToRetablish;
         if (inputtype == "string") {
-            std::setlocale(LC_NUMERIC, "C");
-            auto res = std::atol(string_value.c_str());
-            if (vLocalToRetablish) {
-                std::setlocale(LC_NUMERIC, vLocalToRetablish);
-            }
-            return res;
+            return m_readNumber<long>(string_value);
         }
         return long_value;
     }

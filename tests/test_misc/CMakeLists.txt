@@ -23,6 +23,7 @@ file(GLOB EZ_LIBS_SOURCE
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezGraph.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezFdGraph.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezStr.hpp
+	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezVariant.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezSqlite.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezStackString.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezCnt.hpp
@@ -104,6 +105,15 @@ AddTest("TestEzFdGraph_ClampForces")
 AddTest("TestEzFdGraph_DerivedDatasAndOverride")
 AddTest("TestEzFdGraph_DisabledNodeIsInert")
 AddTest("TestEzFdGraph_CustomFunctorRegisterAndTune")
+
+##########################################################
+##### TESTS EzVariant ####################################
+##########################################################
+
+AddTest("TestEzVariant_GetFReadsADotUnderACommaLocale")
+AddTest("TestEzVariant_GettersLeaveTheLocaleOfTheApp")
+AddTest("TestEzVariant_IntegersReadTheLeadingNumber")
+AddTest("TestEzVariant_StringToNumberReadsADotUnderACommaGlobalLocale")
 
 ##########################################################
 ##### TESTS EzStr ########################################

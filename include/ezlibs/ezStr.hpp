@@ -222,6 +222,8 @@ template <typename T>
 inline bool stringToNumber(const std::string& vText, T& vNumber) {
     try {
         std::stringstream ss(vText);
+        // a number written with a dot, whatever the global locale of the app
+        ss.imbue(std::locale::classic());
         ss >> vNumber;
     } catch (std::exception&) { return false; }
     // if empty, must return false, elle true
