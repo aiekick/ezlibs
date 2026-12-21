@@ -24,6 +24,7 @@ file(GLOB EZ_LIBS_SOURCE
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezFdGraph.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezStr.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezVariant.hpp
+	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezEmbed.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezSqlite.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezStackString.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezCnt.hpp
@@ -68,6 +69,10 @@ endif()
 
 StageBuildInc()
 
+# the resources the tests of ezEmbed read back, embedded as an app embeds its own
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/ezEmbed.cmake)
+ezEmbedResources(${PROJECT} TEST_TEXT TXT ${CMAKE_CURRENT_SOURCE_DIR}/../res/ezEmbed.txt)
+
 ##########################################################
 ##### TESTS EzCmdProcessor ###############################
 ##########################################################
@@ -105,6 +110,15 @@ AddTest("TestEzFdGraph_ClampForces")
 AddTest("TestEzFdGraph_DerivedDatasAndOverride")
 AddTest("TestEzFdGraph_DisabledNodeIsInert")
 AddTest("TestEzFdGraph_CustomFunctorRegisterAndTune")
+
+##########################################################
+##### TESTS EzEmbed ######################################
+##########################################################
+
+if(NOT WIN32)
+	AddTest("TestEzEmbed_AnEmbeddedResourceGivesItsBytes")
+	AddTest("TestEzEmbed_AnUnknownResourceGivesNothing")
+endif()
 
 ##########################################################
 ##### TESTS EzVariant ####################################

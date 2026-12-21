@@ -31,9 +31,15 @@ this fill is in charge of manage resources embedded inside app binary
 */
 
 #include "ezOS.hpp"
-#include "ezGL/ezGL.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <string>
+
+#ifdef WINDOWS_OS
+#include "ezGL/ezGL.hpp"
+#endif  // WINDOWS_OS
 
 #ifdef WINDOWS_OS 
 #define NOMINMAX
@@ -300,7 +306,47 @@ inline GLuint extractEmbeddedPngToGlTexture(const std::string& vresourceName, co
 
     return texID;
 }
-#endif // WINDOWS_OS
+#else  // the other systems : the resources ezEmbedResources (cmake/ezEmbed.cmake) wrote into the binary
+
+// a resource of the table : its name and its type, its bytes (a nul after them, not counted)
+struct EmbeddedResource {
+    const char* name;
+    const char* type;
+    const uint8_t* data;
+    size_t size;
+};
+
+#endif  // WINDOWS_OS
 
 }  // namespace embed
 }  // namespace ez
+
+#ifndef WINDOWS_OS
+// the table ezEmbedResources generates into a target : weak, an app that
+// embeds nothing links all the same and finds no resource
+extern "C" __attribute__((weak)) const ez::embed::EmbeddedResource* ezEmbedResourcesTable(size_t* aoCount);
+
+namespace ez {
+namespace embed {
+
+// the bytes of the resource of that name and that type, the windows twin :
+// false, the outputs left alone, when the binary embeds none such
+inline bool LoadResourceToMemory(const std::string& vResourceName, const std::string& vResourceType, const uint8_t** vOutData, size_t* vOutSize) {
+    if ((ezEmbedResourcesTable == nullptr) || (vOutData == nullptr) || (vOutSize == nullptr)) {
+        return false;
+    }
+    size_t count = 0U;
+    const EmbeddedResource* pTable = ezEmbedResourcesTable(&count);
+    for (size_t idx = 0U; (pTable != nullptr) && (idx < count); ++idx) {
+        if ((vResourceName == pTable[idx].name) && (vResourceType == pTable[idx].type)) {
+            *vOutData = pTable[idx].data;
+            *vOutSize = pTable[idx].size;
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace embed
+}  // namespace ez
+#endif  // !WINDOWS_OS
