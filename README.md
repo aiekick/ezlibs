@@ -55,7 +55,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezMat4](doc/ezMat4.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Mat4 manipulation|
 |[ezMath](doc/ezMath.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Math methods|
 |[ezMcp](doc/ezMcp.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|MCP server (Model Context Protocol) on 127.0.0.1 : tools an MCP client lists and calls, run on the app thread|
-|[ezMesh](doc/ezMesh.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|Meshes of files (obj, ply) as triangles of 9 floats a vertex, their smooth or flat normals made again, numbers read whatever the locale|
+|[ezMesh](doc/ezMesh.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|Meshes of files (obj, ply, gltf, glb) as triangles of 9 floats a vertex, their smooth or flat normals made again, numbers read whatever the locale|
 |[ezNamedPipe](doc/ezNamedPipe.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezNamedPipe|
 |[ezNet](doc/ezNet.md)|:construction:|:no_entry:|:construction:|ezNet|
 |[ezGL](doc/ezGL.md)|:construction:|:heavy_check_mark:|:construction:|Opengl manipulation|

@@ -14,6 +14,7 @@ bool TestMesh(const std::string& vTest) {
     else IfTestCollectionExist(TestEzMeshNormals);
     else IfTestCollectionExist(TestEzMeshObj);
     else IfTestCollectionExist(TestEzMeshPly);
+    else IfTestCollectionExist(TestEzMeshGltf);
     return false;
 }
 

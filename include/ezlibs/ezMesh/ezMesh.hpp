@@ -28,9 +28,10 @@ SOFTWARE.
 
 // The meshes of the files : a mesh as nabla draws it (mesh.hpp : triangles
 // without indices, 9 floats a vertex), its normals made again (normals.hpp),
-// read from obj (obj.hpp) and ply (ply.hpp). readFile chooses the reader by the
-// extension of the file.
+// read from obj (obj.hpp), ply (ply.hpp), gltf and glb (gltf.hpp). readFile
+// chooses the reader by the extension of the file.
 
+#include "gltf.hpp"
 #include "mesh.hpp"
 #include "normals.hpp"
 #include "obj.hpp"
@@ -41,7 +42,8 @@ SOFTWARE.
 namespace ez {
 namespace mesh {
 
-// the mesh of a file, read by the reader of its extension (obj, ply) ; another extension is an error that says it
+// the mesh of a file, read by the reader of its extension (obj, ply, gltf, glb) ; another extension is an error that
+// says it
 inline bool readFile(const std::string& aFilePath, Mesh& aoMesh, Error& aoError) {
     const auto extension = extensionOf(aFilePath);
     if (extension == "obj") {
@@ -49,6 +51,9 @@ inline bool readFile(const std::string& aFilePath, Mesh& aoMesh, Error& aoError)
     }
     if (extension == "ply") {
         return Ply::readFile(aFilePath, aoMesh, aoError);
+    }
+    if ((extension == "gltf") || (extension == "glb")) {
+        return Gltf::readFile(aFilePath, aoMesh, aoError);
     }
     aoError = Error();
     aoError.message = "the meshes of a ." + extension + " file are not read : " + aFilePath;

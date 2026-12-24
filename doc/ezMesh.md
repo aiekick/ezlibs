@@ -9,6 +9,7 @@ The meshes of files, in the headers of `include/ezlibs/ezMesh/`, namespace `ez::
 |`normals.hpp`|`Normals` : the normals made again, flat or smooth|
 |`obj.hpp`|`Obj` : the Wavefront obj reader|
 |`ply.hpp`|`Ply` : the ply reader, ascii and binary (little and big endian)|
+|`gltf.hpp`|`Gltf` : the glTF 2.0 reader, `.gltf` and `.glb`|
 
 ## The mesh
 
@@ -37,6 +38,24 @@ none. A triangle of no area keeps the normals it had.
 ascii, `binary_little_endian`, `binary_big_endian`. The element `vertex` gives `x y z`, `nx ny nz`, `red green blue`
 (bytes and shorts made 0 to 1, floats as they are) ; the element `face` its list `vertex_indices` (or `vertex_index`),
 a polygon as a fan. Every other element and property is read past.
+
+## glTF
+
+A `.gltf` (its buffers in files beside it, their uris `%XX` decoded, or in `data:` uris of base64) or a `.glb` (its
+json chunk, its binary chunk for the buffer without uri). The mesh read is the first one of the scene : the first
+node that carries one, depth first in the order of the scene, its transformation composed with those of its parents
+(a `matrix`, or `translation` `rotation` `scale`) ; a file without scene gives its first mesh as it is. Each primitive
+of the mesh in triangles (`TRIANGLES`, and `TRIANGLE_STRIP` and `TRIANGLE_FAN` unfolded ; points and lines are no
+triangles), indexed or not :
+
+- `POSITION`, moved and turned by the matrix ;
+- `NORMAL`, turned by the normal matrix (the inverse transpose) ;
+- `COLOR_0` (floats, or normalized bytes and shorts) ; without it the `baseColorFactor` of the material (white when
+  the material says none), black without material.
+
+A transformation that mirrors (a negative scale) turns the order of the triangles back : the outside stays out. Not
+read, and said : an extension the file requires (`extensionsRequired` : draco, meshopt...), a sparse accessor. The
+other meshes of the file (the multi mesh) are not read yet.
 
 ## Errors
 
