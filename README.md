@@ -29,6 +29,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezApp](doc/ezApp.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|App Manipulation, Current working dir|
 |[ezArgs](doc/ezArgs.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Command Options parsing|
 |[ezBinBuf](doc/ezBinBuf.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezBinBuf|
+|[ezBase64](doc/ezBase64.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|Base64 (RFC 4648) : bytes written padded, a text read back with or without its padding, refused when it is no base64|
 |[ezBmp](doc/ezBmp.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Bitmap WriterzBmp|
 |[ezBuildInc](doc/ezBuildInc.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezBuildInc|
 |[ezClass](doc/ezClass.md)|:construction:|:no_entry:|:construction:|ezClass|
@@ -47,6 +48,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezGraph](doc/ezGraph.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Internal Node Graph System|
 |[ezImGui](doc/ezImGui.md)|:construction:|:no_entry:|:construction:|ezImGui|
 |[ezIni](doc/ezIni.md)|:construction:|:no_entry:|:construction:|Ini File Reader/Writer|
+|[ezJson](doc/ezJson.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|JSON value : any valid text read (a file too), written compact, the key order kept, members read with a default ; no exception|
 |[ezLog](doc/ezLog.md)|:construction:|:construction:|:construction:|Log File Writer|
 |[ezMat2](doc/ezMat2.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Mat2 manipulation|
 |[ezMat3](doc/ezMat3.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Mat3 manipulation|

@@ -26,10 +26,10 @@ SOFTWARE.
 
 // ezMcp is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// Base64 encoding (RFC 4648, standard alphabet, padded) : the bytes of an
-// image inside an MCP tool result.
+// Base64 encoding : the bytes of an image inside an MCP tool result, by ezBase64.
 
-#include <cstddef>
+#include "../ezBase64.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -40,31 +40,7 @@ namespace mcp {
 class Base64 {
 public:
     static std::string encode(const std::vector<uint8_t>& aBytes) {
-        static const char* const sAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        std::string out;
-        out.reserve(((aBytes.size() + 2U) / 3U) * 4U);
-        size_t idx = 0U;
-        for (; (idx + 3U) <= aBytes.size(); idx += 3U) {
-            const uint32_t triple = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U) | aBytes[idx + 2U];
-            out += sAlphabet[(triple >> 18U) & 0x3FU];
-            out += sAlphabet[(triple >> 12U) & 0x3FU];
-            out += sAlphabet[(triple >> 6U) & 0x3FU];
-            out += sAlphabet[triple & 0x3FU];
-        }
-        const size_t rest = aBytes.size() - idx;
-        if (rest == 1U) {
-            const uint32_t single = static_cast<uint32_t>(aBytes[idx]) << 16U;
-            out += sAlphabet[(single >> 18U) & 0x3FU];
-            out += sAlphabet[(single >> 12U) & 0x3FU];
-            out += "==";
-        } else if (rest == 2U) {
-            const uint32_t pair = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U);
-            out += sAlphabet[(pair >> 18U) & 0x3FU];
-            out += sAlphabet[(pair >> 12U) & 0x3FU];
-            out += sAlphabet[(pair >> 6U) & 0x3FU];
-            out += '=';
-        }
-        return out;
+        return base64::encode(aBytes);
     }
 };
 

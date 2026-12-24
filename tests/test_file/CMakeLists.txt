@@ -25,7 +25,8 @@ file(GLOB SRC_RECURSE
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezBinBuf.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/wip/ezGif.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/wip/ezPng.hpp
-	${EZ_LIBS_INCLUDE_DIR}/ezlibs/wip/ezJson.hpp
+	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezJson.hpp
+	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezBase64.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezVdbWriter.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezVoxWriter.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezXmlConfig.hpp
@@ -133,9 +134,20 @@ endif()
 ##### TESTS EzJson #######################################
 ##########################################################
 
-if (TESTING_WIP)
-	AddTest("TestEzJson_Parse_1")
-endif()
+AddTest("TestEzJson_Parse")
+AddTest("TestEzJson_RoundTrip")
+AddTest("TestEzJson_Refusals")
+AddTest("TestEzJson_TypedMembers")
+AddTest("TestEzJson_ParseFile")
+AddTest("TestEzJson_SameAsMcp")
+
+##########################################################
+##### TESTS EzBase64 #####################################
+##########################################################
+
+AddTest("TestEzBase64_Rfc4648")
+AddTest("TestEzBase64_RoundTrip")
+AddTest("TestEzBase64_Refusals")
 
 ##########################################################
 ##### TESTS EzVoxWriter ##################################

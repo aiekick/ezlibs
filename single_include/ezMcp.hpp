@@ -90,10 +90,120 @@ SOFTWARE.
 
 // ezMcp is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// Base64 encoding (RFC 4648, standard alphabet, padded) : the bytes of an
-// image inside an MCP tool result.
+// Base64 encoding : the bytes of an image inside an MCP tool result, by ezBase64.
+
+// ---- begin ezBase64.hpp ----
+
+
+// ezBase64 is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
+
+// Base64 (RFC 4648, the standard alphabet) : bytes written padded, a text read
+// back with or without its padding ; a text that is no base64 is refused, never
+// read in part.
+
+// the guard beside the pragma : an amalgamated header (ezMcp) inlines this
+// file without its pragma, and a unit that includes both reads it once
+#ifndef EZ_BASE64_HPP
+#define EZ_BASE64_HPP
 
 #include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ez {
+namespace base64 {
+
+// the text of the bytes, padded
+inline std::string encode(const std::vector<uint8_t>& aBytes) {
+    static const char* const sAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((aBytes.size() + 2U) / 3U) * 4U);
+    size_t idx = 0U;
+    for (; (idx + 3U) <= aBytes.size(); idx += 3U) {
+        const uint32_t triple = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U) | aBytes[idx + 2U];
+        out += sAlphabet[(triple >> 18U) & 0x3FU];
+        out += sAlphabet[(triple >> 12U) & 0x3FU];
+        out += sAlphabet[(triple >> 6U) & 0x3FU];
+        out += sAlphabet[triple & 0x3FU];
+    }
+    const size_t rest = aBytes.size() - idx;
+    if (rest == 1U) {
+        const uint32_t single = static_cast<uint32_t>(aBytes[idx]) << 16U;
+        out += sAlphabet[(single >> 18U) & 0x3FU];
+        out += sAlphabet[(single >> 12U) & 0x3FU];
+        out += "==";
+    } else if (rest == 2U) {
+        const uint32_t pair = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U);
+        out += sAlphabet[(pair >> 18U) & 0x3FU];
+        out += sAlphabet[(pair >> 12U) & 0x3FU];
+        out += sAlphabet[(pair >> 6U) & 0x3FU];
+        out += '=';
+    }
+    return out;
+}
+
+// the value of a character of the alphabet, -1 for another one
+inline int32_t valueOf(char aChr) {
+    if ((aChr >= 'A') && (aChr <= 'Z')) {
+        return aChr - 'A';
+    }
+    if ((aChr >= 'a') && (aChr <= 'z')) {
+        return (aChr - 'a') + 26;
+    }
+    if ((aChr >= '0') && (aChr <= '9')) {
+        return (aChr - '0') + 52;
+    }
+    if (aChr == '+') {
+        return 62;
+    }
+    if (aChr == '/') {
+        return 63;
+    }
+    return -1;
+}
+
+// the bytes of a text, its padding there or not : false, aoBytes untouched, for a character out of the alphabet, a
+// padding before the end, or a length no text of bytes has (one character alone at its end)
+inline bool decode(const std::string& aText, std::vector<uint8_t>& aoBytes) {
+    size_t length = aText.size();
+    size_t padding = 0U;
+    while ((length > 0U) && (aText[length - 1U] == '=') && (padding < 2U)) {
+        --length;
+        ++padding;
+    }
+    if ((padding > 0U) && ((aText.size() % 4U) != 0U)) {
+        return false;  // a padded text is whole quads
+    }
+    if ((length % 4U) == 1U) {
+        return false;
+    }
+    std::vector<uint8_t> bytes;
+    bytes.reserve((length * 3U) / 4U);
+    uint32_t bits = 0U;
+    uint32_t bitCount = 0U;
+    for (size_t idx = 0U; idx < length; ++idx) {
+        const auto value = valueOf(aText[idx]);
+        if (value < 0) {
+            return false;
+        }
+        bits = (bits << 6U) | static_cast<uint32_t>(value);
+        bitCount += 6U;
+        if (bitCount >= 8U) {
+            bitCount -= 8U;
+            bytes.push_back(static_cast<uint8_t>((bits >> bitCount) & 0xFFU));
+        }
+    }
+    aoBytes.swap(bytes);
+    return true;
+}
+
+}  // namespace base64
+}  // namespace ez
+
+#endif  // EZ_BASE64_HPP
+// ---- end ezBase64.hpp ----
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -104,31 +214,7 @@ namespace mcp {
 class Base64 {
 public:
     static std::string encode(const std::vector<uint8_t>& aBytes) {
-        static const char* const sAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        std::string out;
-        out.reserve(((aBytes.size() + 2U) / 3U) * 4U);
-        size_t idx = 0U;
-        for (; (idx + 3U) <= aBytes.size(); idx += 3U) {
-            const uint32_t triple = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U) | aBytes[idx + 2U];
-            out += sAlphabet[(triple >> 18U) & 0x3FU];
-            out += sAlphabet[(triple >> 12U) & 0x3FU];
-            out += sAlphabet[(triple >> 6U) & 0x3FU];
-            out += sAlphabet[triple & 0x3FU];
-        }
-        const size_t rest = aBytes.size() - idx;
-        if (rest == 1U) {
-            const uint32_t single = static_cast<uint32_t>(aBytes[idx]) << 16U;
-            out += sAlphabet[(single >> 18U) & 0x3FU];
-            out += sAlphabet[(single >> 12U) & 0x3FU];
-            out += "==";
-        } else if (rest == 2U) {
-            const uint32_t pair = (static_cast<uint32_t>(aBytes[idx]) << 16U) | (static_cast<uint32_t>(aBytes[idx + 1U]) << 8U);
-            out += sAlphabet[(pair >> 18U) & 0x3FU];
-            out += sAlphabet[(pair >> 12U) & 0x3FU];
-            out += sAlphabet[(pair >> 6U) & 0x3FU];
-            out += '=';
-        }
-        return out;
+        return base64::encode(aBytes);
     }
 };
 
@@ -322,76 +408,93 @@ private:
 
 // ezMcp is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// The JSON value ezMcp reads and writes : any valid JSON text is read (the
-// whole grammar, \uXXXX escapes and surrogate pairs included), anything else
-// is refused with a message and the offset where reading stopped ; values are
-// written compact. Object keys keep the order they were written in.
+// The JSON value ezMcp reads and writes : the one of ezJson, under the names
+// ezMcp has always given it.
+
+// ---- begin ezJson.hpp ----
+
+
+// ezJson is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
+
+// A JSON value, read and written : any valid JSON text is read (the whole
+// grammar, \uXXXX escapes and surrogate pairs included), anything else is
+// refused with a message and the offset where reading stopped, never an
+// exception ; values are written compact. Object keys keep the order they
+// were written in. A file is read whole ; the members of an object are read
+// with a default for what is absent or of another type.
+
+// the guard beside the pragma : an amalgamated header (ezMcp) inlines this
+// file without its pragma, and a unit that includes both reads it once
+#ifndef EZ_JSON_HPP
+#define EZ_JSON_HPP
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <locale>
 #include <sstream>
 #include <string>
 #include <vector>
 
 namespace ez {
-namespace mcp {
+namespace json {
 
-enum JsonType { JsonType_Null = 0, JsonType_Array, JsonType_Bool, JsonType_Number, JsonType_Object, JsonType_String };
+enum Type { Type_Null = 0, Type_Array, Type_Bool, Type_Number, Type_Object, Type_String };
 
-struct JsonError {
+struct Error {
     std::string message;
     size_t offset{};
 };
 
-class JsonValue {
+class Value {
 public:
-    static JsonValue makeArray() {
-        JsonValue value;
-        value.m_type = JsonType_Array;
+    static Value makeArray() {
+        Value value;
+        value.m_type = Type_Array;
         return value;
     }
-    static JsonValue makeBool(bool aValue) {
-        JsonValue value;
-        value.m_type = JsonType_Bool;
+    static Value makeBool(bool aValue) {
+        Value value;
+        value.m_type = Type_Bool;
         value.m_bool = aValue;
         return value;
     }
-    static JsonValue makeInteger(int64_t aValue) {
-        JsonValue value;
-        value.m_type = JsonType_Number;
+    static Value makeInteger(int64_t aValue) {
+        Value value;
+        value.m_type = Type_Number;
         value.m_integer = aValue;
         value.m_number = static_cast<double>(aValue);
         value.m_isInteger = true;
         return value;
     }
-    static JsonValue makeNull() {
-        return JsonValue();
+    static Value makeNull() {
+        return Value();
     }
-    static JsonValue makeNumber(double aValue) {
-        JsonValue value;
-        value.m_type = JsonType_Number;
+    static Value makeNumber(double aValue) {
+        Value value;
+        value.m_type = Type_Number;
         value.m_number = aValue;
         return value;
     }
-    static JsonValue makeObject() {
-        JsonValue value;
-        value.m_type = JsonType_Object;
+    static Value makeObject() {
+        Value value;
+        value.m_type = Type_Object;
         return value;
     }
-    static JsonValue makeString(const std::string& aValue) {
-        JsonValue value;
-        value.m_type = JsonType_String;
+    static Value makeString(const std::string& aValue) {
+        Value value;
+        value.m_type = Type_String;
         value.m_string = aValue;
         return value;
     }
 
     // Reads a whole JSON text. On failure aoValue is untouched and aoError
     // says what was wrong and at which byte.
-    static bool parse(const std::string& aText, JsonValue& aoValue, JsonError& aoError) {
+    static bool parse(const std::string& aText, Value& aoValue, Error& aoError) {
         Cursor cursor(aText, aoError);
-        JsonValue value;
+        Value value;
         if (!parseValue(cursor, value, 0U)) {
             return false;
         }
@@ -402,6 +505,18 @@ public:
         aoValue = value;
         return true;
     }
+    // Reads a whole JSON file. On failure aoValue is untouched and aoError says
+    // what was wrong : the file not read, or the byte where its text is wrong.
+    static bool parseFile(const std::string& aFilePath, Value& aoValue, Error& aoError) {
+        std::ifstream file(aFilePath, std::ios::in | std::ios::binary);
+        if (!file.is_open()) {
+            aoError.message = "the file cannot be read : " + aFilePath;
+            aoError.offset = 0U;
+            return false;
+        }
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        return parse(text, aoValue, aoError);
+    }
 
 private:
     // A nesting deeper than this is refused : a hostile text cannot exhaust the stack.
@@ -409,79 +524,79 @@ private:
 
     struct Cursor {
         const std::string& text;
-        JsonError& error;
+        Error& error;
         size_t pos{};
-        Cursor(const std::string& aText, JsonError& aoError) : text(aText), error(aoError) {
+        Cursor(const std::string& aText, Error& aoError) : text(aText), error(aoError) {
         }
     };
 
     std::vector<std::string> m_keys;  // object keys, parallel to m_values
-    std::vector<JsonValue> m_values;  // array items or object values
+    std::vector<Value> m_values;  // array items or object values
     std::string m_string;
     double m_number{};
     int64_t m_integer{};
-    JsonType m_type{JsonType_Null};
+    Type m_type{Type_Null};
     bool m_bool{};
     bool m_isInteger{};  // a number written without fraction nor exponent that fits an int64
 
 public:
-    JsonType getType() const {
+    Type getType() const {
         return m_type;
     }
     bool isNull() const {
-        return m_type == JsonType_Null;
+        return m_type == Type_Null;
     }
     bool isArray() const {
-        return m_type == JsonType_Array;
+        return m_type == Type_Array;
     }
     bool isBool() const {
-        return m_type == JsonType_Bool;
+        return m_type == Type_Bool;
     }
     bool isNumber() const {
-        return m_type == JsonType_Number;
+        return m_type == Type_Number;
     }
     bool isInteger() const {
-        return (m_type == JsonType_Number) && m_isInteger;
+        return (m_type == Type_Number) && m_isInteger;
     }
     bool isObject() const {
-        return m_type == JsonType_Object;
+        return m_type == Type_Object;
     }
     bool isString() const {
-        return m_type == JsonType_String;
+        return m_type == Type_String;
     }
 
     // The accessors answer a neutral value (false, 0, "") on a value of another type.
     bool asBool() const {
-        return (m_type == JsonType_Bool) && m_bool;
+        return (m_type == Type_Bool) && m_bool;
     }
     double asNumber() const {
-        return (m_type == JsonType_Number) ? m_number : 0.0;
+        return (m_type == Type_Number) ? m_number : 0.0;
     }
     int64_t asInteger() const {
-        if (m_type != JsonType_Number) {
+        if (m_type != Type_Number) {
             return 0;
         }
         return m_isInteger ? m_integer : static_cast<int64_t>(m_number);
     }
     const std::string& asString() const {
-        return (m_type == JsonType_String) ? m_string : emptyString();
+        return (m_type == Type_String) ? m_string : emptyString();
     }
 
     // The count of items of an array, of members of an object, 0 otherwise.
     size_t size() const {
-        return ((m_type == JsonType_Array) || (m_type == JsonType_Object)) ? m_values.size() : 0U;
+        return ((m_type == Type_Array) || (m_type == Type_Object)) ? m_values.size() : 0U;
     }
     // The item (or member value) at aIndex ; a null value when out of range.
-    const JsonValue& at(size_t aIndex) const {
+    const Value& at(size_t aIndex) const {
         return (aIndex < size()) ? m_values[aIndex] : nullValue();
     }
     // The key of the member at aIndex of an object ; "" otherwise.
     const std::string& keyAt(size_t aIndex) const {
-        return ((m_type == JsonType_Object) && (aIndex < m_keys.size())) ? m_keys[aIndex] : emptyString();
+        return ((m_type == Type_Object) && (aIndex < m_keys.size())) ? m_keys[aIndex] : emptyString();
     }
     // The member named aKey of an object ; nullptr when absent or not an object.
-    const JsonValue* find(const std::string& aKey) const {
-        if (m_type != JsonType_Object) {
+    const Value* find(const std::string& aKey) const {
+        if (m_type != Type_Object) {
             return nullptr;
         }
         for (size_t idx = 0U; idx < m_keys.size(); ++idx) {
@@ -492,17 +607,40 @@ public:
         return nullptr;
     }
 
+    // The member named aKey of an object ; a null value when absent or not an object.
+    const Value& get(const std::string& aKey) const {
+        const auto* pMember = find(aKey);
+        return (pMember != nullptr) ? *pMember : nullValue();
+    }
+    // The members of an object read as a type : aDefault when absent or of another type.
+    double getNumber(const std::string& aKey, double aDefault) const {
+        const auto* pMember = find(aKey);
+        return ((pMember != nullptr) && pMember->isNumber()) ? pMember->asNumber() : aDefault;
+    }
+    int64_t getInteger(const std::string& aKey, int64_t aDefault) const {
+        const auto* pMember = find(aKey);
+        return ((pMember != nullptr) && pMember->isNumber()) ? pMember->asInteger() : aDefault;
+    }
+    bool getBool(const std::string& aKey, bool aDefault) const {
+        const auto* pMember = find(aKey);
+        return ((pMember != nullptr) && pMember->isBool()) ? pMember->asBool() : aDefault;
+    }
+    std::string getString(const std::string& aKey, const std::string& aDefault) const {
+        const auto* pMember = find(aKey);
+        return ((pMember != nullptr) && pMember->isString()) ? pMember->asString() : aDefault;
+    }
+
     // Appends to an array ; ignored on any other type.
-    JsonValue& push(const JsonValue& aValue) {
-        if (m_type == JsonType_Array) {
+    Value& push(const Value& aValue) {
+        if (m_type == Type_Array) {
             m_values.push_back(aValue);
         }
         return *this;
     }
     // Sets a member of an object, in place when the key exists, at the end
     // otherwise ; ignored on any other type.
-    JsonValue& set(const std::string& aKey, const JsonValue& aValue) {
-        if (m_type != JsonType_Object) {
+    Value& set(const std::string& aKey, const Value& aValue) {
+        if (m_type != Type_Object) {
             return *this;
         }
         for (size_t idx = 0U; idx < m_keys.size(); ++idx) {
@@ -528,8 +666,8 @@ private:
         static const std::string sEmpty;
         return sEmpty;
     }
-    static const JsonValue& nullValue() {
-        static const JsonValue sNull;
+    static const Value& nullValue() {
+        static const Value sNull;
         return sNull;
     }
 
@@ -553,7 +691,7 @@ private:
         return (aChr >= '0') && (aChr <= '9');
     }
 
-    static bool parseValue(Cursor& aoCursor, JsonValue& aoValue, uint32_t aDepth) {
+    static bool parseValue(Cursor& aoCursor, Value& aoValue, uint32_t aDepth) {
         skipSpaces(aoCursor);
         if (aoCursor.pos >= aoCursor.text.size()) {
             return fail(aoCursor, "unexpected end of text");
@@ -595,7 +733,7 @@ private:
         return true;
     }
 
-    static bool parseObject(Cursor& aoCursor, JsonValue& aoValue, uint32_t aDepth) {
+    static bool parseObject(Cursor& aoCursor, Value& aoValue, uint32_t aDepth) {
         if (aDepth >= kMaxDepth) {
             return fail(aoCursor, "nesting too deep");
         }
@@ -620,7 +758,7 @@ private:
                 return fail(aoCursor, "expected ':'");
             }
             ++aoCursor.pos;
-            JsonValue item;
+            Value item;
             if (!parseValue(aoCursor, item, aDepth + 1U)) {
                 return false;
             }
@@ -641,7 +779,7 @@ private:
         }
     }
 
-    static bool parseArray(Cursor& aoCursor, JsonValue& aoValue, uint32_t aDepth) {
+    static bool parseArray(Cursor& aoCursor, Value& aoValue, uint32_t aDepth) {
         if (aDepth >= kMaxDepth) {
             return fail(aoCursor, "nesting too deep");
         }
@@ -653,7 +791,7 @@ private:
             return true;
         }
         while (true) {
-            JsonValue item;
+            Value item;
             if (!parseValue(aoCursor, item, aDepth + 1U)) {
                 return false;
             }
@@ -806,7 +944,7 @@ private:
         }
     }
 
-    static bool parseNumber(Cursor& aoCursor, JsonValue& aoValue) {
+    static bool parseNumber(Cursor& aoCursor, Value& aoValue) {
         const std::string& text = aoCursor.text;
         const size_t start = aoCursor.pos;
         bool negative = false;
@@ -952,13 +1090,13 @@ private:
 
     void write(std::string& aoOut) const {
         switch (m_type) {
-            case JsonType_Null:
+            case Type_Null:
                 aoOut += "null";
                 break;
-            case JsonType_Bool:
+            case Type_Bool:
                 aoOut += m_bool ? "true" : "false";
                 break;
-            case JsonType_Number: {
+            case Type_Number: {
                 if (m_isInteger) {
                     aoOut += std::to_string(m_integer);
                 } else {
@@ -966,10 +1104,10 @@ private:
                 }
                 break;
             }
-            case JsonType_String:
+            case Type_String:
                 writeString(aoOut, m_string);
                 break;
-            case JsonType_Array: {
+            case Type_Array: {
                 aoOut += '[';
                 for (size_t idx = 0U; idx < m_values.size(); ++idx) {
                     if (idx > 0U) {
@@ -980,7 +1118,7 @@ private:
                 aoOut += ']';
                 break;
             }
-            case JsonType_Object: {
+            case Type_Object: {
                 aoOut += '{';
                 for (size_t idx = 0U; idx < m_values.size(); ++idx) {
                     if (idx > 0U) {
@@ -996,6 +1134,25 @@ private:
         }
     }
 };
+
+}  // namespace json
+}  // namespace ez
+
+#endif  // EZ_JSON_HPP
+// ---- end ezJson.hpp ----
+
+namespace ez {
+namespace mcp {
+
+typedef json::Type JsonType;
+const JsonType JsonType_Null = json::Type_Null;
+const JsonType JsonType_Array = json::Type_Array;
+const JsonType JsonType_Bool = json::Type_Bool;
+const JsonType JsonType_Number = json::Type_Number;
+const JsonType JsonType_Object = json::Type_Object;
+const JsonType JsonType_String = json::Type_String;
+typedef json::Error JsonError;
+typedef json::Value JsonValue;
 
 }  // namespace mcp
 }  // namespace ez

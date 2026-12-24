@@ -3,8 +3,9 @@
 #ifdef TESTING_WIP
 #include <TestEzGif.h>
 #include <TestEzPng.h>
-#include <TestEzJson.h>
 #endif
+#include <TestEzJson.h>
+#include <TestEzBase64.h>
 #include <TestEzFile.h>
 #include <TestEzBinBuf.h>
 #include <TestEzVdbWriter.h>
@@ -25,8 +26,9 @@ bool TestFile(const std::string& vTest) {
 #ifdef TESTING_WIP
     else IfTestCollectionExist(TestEzGif);
     else IfTestCollectionExist(TestEzPng);
-    else IfTestCollectionExist(TestEzJson);
 #endif
+    else IfTestCollectionExist(TestEzJson);
+    else IfTestCollectionExist(TestEzBase64);
     else IfTestCollectionExist(TestEzBinBuf);
     else IfTestCollectionExist(TestEzVdbWriter);
     else IfTestCollectionExist(TestEzVoxWriter);
