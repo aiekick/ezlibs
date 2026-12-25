@@ -97,6 +97,10 @@ public:
     virtual ~Mesh() { unit(); }
     uint32_t GetVaoID() { return m_VaoId; }
     uint32_t GetVboID() { return m_VboId; }
+    // its vertices, as many as it draws without indices
+    size_t getVerticesCount() const { return m_Vertices.size(); }
+    // its indices, none for a mesh drawn in the order of its vertices
+    size_t getIndicesCount() const { return m_Indices.size(); }
     uint32_t GetIboID() { return m_IboId; }
     bool isValid() const { return (glIsVertexArray(m_VaoId) == GL_TRUE); }
     bool init(
