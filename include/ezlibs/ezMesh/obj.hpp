@@ -29,10 +29,12 @@ SOFTWARE.
 // The Wavefront obj reader, as a model : a mesh of each object (o) for each way
 // it draws (its faces, its lines, its points), each with an instance of no
 // move (an obj places nothing). v (its color when the line gives one : v x y z r
-// g b), vn ; f a polygon made triangles from its first corner (the one change
-// it needs) ; l a line of segments ; p points. A vertex is a position with its
-// normal (v, v/vt, v//vn, v/vt/vn), shared by the corners that name the same ;
-// negative indices count from the last one read. The rest (vt, g, s, usemtl,
+// g b), vt (u v, as the file gives them), vn ; f a polygon made triangles from
+// its first corner (the one change it needs) ; l a line of segments ; p points.
+// A vertex is a position with its texture coordinate and its normal (v, v/vt,
+// v//vn, v/vt/vn), shared by the corners that name the same ; negative indices
+// count from the last one read ; a mesh none of whose corners names a vt has
+// no uvs, the others 0 0 where a corner names none. The rest (g, s, usemtl,
 // mtllib...) is read past. An index out of the file, a number that is none, a
 // face of less than three corners : an error that says its line.
 
@@ -92,6 +94,15 @@ public:
                 reading.positions.insert(reading.positions.end(), values, values + 3);
                 reading.colors.insert(reading.colors.end(), values + 3, values + 6);
                 reading.hasColor.push_back(count >= 6U);
+            } else if (keyword == "vt") {
+                float values[2]{};
+                for (size_t axis = 0U; axis < 2U; ++axis) {
+                    skipSpaces(cursor, lineEnd);
+                    if (!Numbers::readFloat(cursor, lineEnd, values[axis])) {
+                        return fail(aoError, "a texture coordinate has less than two numbers", line);
+                    }
+                }
+                reading.uvs.insert(reading.uvs.end(), values, values + 2);
             } else if (keyword == "vn") {
                 float values[3]{};
                 for (size_t axis = 0U; axis < 3U; ++axis) {
@@ -173,11 +184,27 @@ public:
     }
 
 private:
-    // a mesh being read : its vertices, by the position and the normal (+1, 0 for none) they are made of
+    // a vertex of a mesh being read : the ranks of its position, its texture coordinate and its normal (+1, 0 for none)
+    struct Corner {
+        size_t position{0U};
+        size_t uv{0U};
+        size_t normal{0U};
+        bool operator<(const Corner& aOther) const {
+            if (position != aOther.position) {
+                return position < aOther.position;
+            }
+            if (uv != aOther.uv) {
+                return uv < aOther.uv;
+            }
+            return normal < aOther.normal;
+        }
+    };
+    // a mesh being read : its vertices, by what they are made of ; its uvs, 0 0 where a corner names none
     struct Part {
         ModelMesh mesh;
-        std::map<uint64_t, uint32_t> vertexOf;
+        std::map<Corner, uint32_t> vertexOf;
         bool missingNormal{false};
+        bool hasUv{false};
     };
     // what is read so far : the vertices, the normals ; the meshes of the object being read, its faces, its lines,
     // its points
@@ -186,6 +213,7 @@ private:
         std::vector<float> colors;
         std::vector<bool> hasColor;
         std::vector<float> normals;
+        std::vector<float> uvs;
         std::string object;
         Part parts[3];
         Reading() {
@@ -200,6 +228,9 @@ private:
                     continue;
                 }
                 part.mesh.name = object;
+                if (!part.hasUv) {
+                    part.mesh.uvs.clear();
+                }
                 Models::finish(part.mesh, part.missingNormal);
                 Instance instance;
                 instance.mesh = aoModel.meshes.size();
@@ -246,7 +277,8 @@ private:
         aoRank = static_cast<size_t>(rank);
         return true;
     }
-    // a corner : v, v/vt, v//vn or v/vt/vn ; the vertex of its position and its normal, made at its first corner
+    // a corner : v, v/vt, v//vn or v/vt/vn ; the vertex of its position, its texture coordinate and its normal, made at
+    // its first corner
     static bool readCorner(const char*& aoCursor, const char* aEnd, const Reading& aReading, Part& aoPart, uint32_t& aoVertex, Error& aoError, size_t aLine) {
         int64_t index = 0;
         if (!Numbers::readInteger(aoCursor, aEnd, index)) {
@@ -260,10 +292,23 @@ private:
         }
         bool hasNormal = false;
         size_t normalRank = 0U;
+        bool hasUv = false;
+        size_t uvRank = 0U;
         if ((aoCursor < aEnd) && (*aoCursor == '/')) {
             ++aoCursor;
-            int64_t unused = 0;
-            Numbers::readInteger(aoCursor, aEnd, unused);  // the texture coordinate, not kept
+            if ((aoCursor < aEnd) && (*aoCursor != '/')) {
+                int64_t uvIndex = 0;
+                if (!Numbers::readInteger(aoCursor, aEnd, uvIndex)) {
+                    return fail(aoError, "a corner has a texture coordinate that is no index", aLine);
+                }
+                const size_t uvCount = aReading.uvs.size() / kFloatsPerUv;
+                if (!rankOf(uvIndex, uvCount, uvRank)) {
+                    return fail(aoError,
+                        "a corner names the texture coordinate " + std::to_string(uvIndex) + ", the file has " + std::to_string(uvCount) + " before it",
+                        aLine);
+                }
+                hasUv = true;
+            }
             if ((aoCursor < aEnd) && (*aoCursor == '/')) {
                 ++aoCursor;
                 int64_t normalIndex = 0;
@@ -282,7 +327,10 @@ private:
         if ((aoCursor < aEnd) && !isSpace(*aoCursor) && (*aoCursor != '#')) {
             return fail(aoError, "a corner is no index", aLine);
         }
-        const uint64_t key = (static_cast<uint64_t>(rank) << 32U) | (hasNormal ? static_cast<uint64_t>(normalRank + 1U) : 0U);
+        Corner key;
+        key.position = rank;
+        key.uv = hasUv ? (uvRank + 1U) : 0U;
+        key.normal = hasNormal ? (normalRank + 1U) : 0U;
         const auto found = aoPart.vertexOf.find(key);
         if (found != aoPart.vertexOf.end()) {
             aoVertex = found->second;
@@ -297,6 +345,10 @@ private:
         for (size_t channel = 0U; channel < 3U; ++channel) {
             vertices.push_back(aReading.hasColor[rank] ? aReading.colors[(rank * 3U) + channel] : 0.0f);
         }
+        for (size_t axis = 0U; axis < kFloatsPerUv; ++axis) {
+            aoPart.mesh.uvs.push_back(hasUv ? aReading.uvs[(uvRank * kFloatsPerUv) + axis] : 0.0f);
+        }
+        aoPart.hasUv = aoPart.hasUv || hasUv;
         aoPart.missingNormal = aoPart.missingNormal || !hasNormal;
         aoPart.vertexOf[key] = aoVertex;
         return true;

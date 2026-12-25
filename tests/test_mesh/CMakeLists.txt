@@ -74,5 +74,8 @@ AddTest("TestEzMeshGltf_BufferBeside")
 AddTest("TestEzMeshGltf_Errors")
 
 AddTest("TestEzMeshObj_ModelKeepsItsObjects")
+AddTest("TestEzMeshObj_ModelKeepsItsUvs")
 AddTest("TestEzMeshPly_ModelKeepsItsVertices")
+AddTest("TestEzMeshPly_ModelKeepsItsUvs")
 AddTest("TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces")
+AddTest("TestEzMeshGltf_ModelKeepsItsUvs")

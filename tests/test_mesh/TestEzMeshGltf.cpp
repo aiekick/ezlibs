@@ -357,6 +357,29 @@ bool TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces() {
     return true;
 }
 
+// its TEXCOORD_0 as the file gives it, floats or normalized shorts ; none without it ; one that is no VEC2 of its
+// vertices said
+bool TestEzMeshGltf_ModelKeepsItsUvs() {
+    Bin bin;
+    const auto positions = bin.addFloats(kTriangle);
+    const auto uvs = bin.addFloats({0.0f, 0.0f, 1.0f, 0.0f, 0.25f, 0.75f});
+    const auto shorts = bin.addShorts({0U, 0U, 65535U, 0U, 0U, 65535U});
+    const auto accessors = accessor(positions, 3U, 5126, "VEC3") + "," + accessor(uvs, 3U, 5126, "VEC2") + "," + accessor(shorts, 3U, 5123, "VEC2", true) + "," +
+        accessor(uvs, 2U, 5126, "VEC2");
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Gltf::readModel(bytesOf(gltfOf(bin, accessors, "{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1}}")), "", model, error));
+    const auto& mesh = model.meshes[0];
+    CTEST_ASSERT((mesh.uvs.size() == 6U) && near(mesh.uvs[2], 1.0f) && near(mesh.uvs[4], 0.25f) && near(mesh.uvs[5], 0.75f));
+    CTEST_ASSERT(ez::mesh::Gltf::readModel(bytesOf(gltfOf(bin, accessors, "{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":2}}")), "", model, error));
+    CTEST_ASSERT(near(model.meshes[0].uvs[2], 1.0f) && near(model.meshes[0].uvs[5], 1.0f));
+    CTEST_ASSERT(ez::mesh::Gltf::readModel(bytesOf(gltfOf(bin, accessors, "{\"attributes\":{\"POSITION\":0}}")), "", model, error));
+    CTEST_ASSERT(model.meshes[0].uvs.empty());
+    CTEST_ASSERT(!ez::mesh::Gltf::readModel(bytesOf(gltfOf(bin, accessors, "{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":3}}")), "", model, error));
+    CTEST_ASSERT(error.message.find("TEXCOORD_0") != std::string::npos);
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -377,5 +400,6 @@ bool TestEzMeshGltf(const std::string& vTest) {
     else IfTestExist(TestEzMeshGltf_BufferBeside);
     else IfTestExist(TestEzMeshGltf_Errors);
     else IfTestExist(TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces);
+    else IfTestExist(TestEzMeshGltf_ModelKeepsItsUvs);
     return false;
 }

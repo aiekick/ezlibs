@@ -202,6 +202,36 @@ bool TestEzMeshObj_ModelKeepsItsObjects() {
     return true;
 }
 
+// the texture coordinates kept as the file gives them, one a vertex : a position with two of them is two vertices ; a
+// mesh none of whose corners names one has none ; a corner naming one out of the file says its line
+bool TestEzMeshObj_ModelKeepsItsUvs() {
+    const char* const text =
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\n"
+        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0.25 0.75\n"
+        "f 1/1 2/2 3/3\n"
+        "f 1/4 3/3 2/2\n"
+        "o bare\n"
+        "f 1 2 3\n";
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Obj::readModel(text, model, error));
+    CTEST_ASSERT(model.meshes.size() == 2U);
+    const auto& mapped = model.meshes[0];
+    CTEST_ASSERT(mapped.getVertexCount() == 4U);  // the first position with another uv is another vertex
+    CTEST_ASSERT(mapped.uvs.size() == (mapped.getVertexCount() * ez::mesh::kFloatsPerUv));
+    CTEST_ASSERT(near(mapped.uvs[2], 1.0f) && near(mapped.uvs[3], 0.0f));
+    CTEST_ASSERT(near(mapped.uvs[6], 0.25f) && near(mapped.uvs[7], 0.75f));
+    CTEST_ASSERT(model.meshes[1].uvs.empty());
+    // a corner with a uv and one without : 0 0 for the one without
+    CTEST_ASSERT(ez::mesh::Obj::readModel("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.5 0.5\nf 1/1 2 3\n", model, error));
+    CTEST_ASSERT((model.meshes[0].uvs.size() == 6U) && near(model.meshes[0].uvs[0], 0.5f) && (model.meshes[0].uvs[2] == 0.0f));
+    CTEST_ASSERT(!ez::mesh::Obj::readModel("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/2 2/1 3/1\n", model, error));
+    CTEST_ASSERT((error.line == 5U) && (error.message.find("texture coordinate 2") != std::string::npos));
+    CTEST_ASSERT(!ez::mesh::Obj::readModel("v 0 0 0\nvt 0\n", model, error));
+    CTEST_ASSERT(error.line == 2U);
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -219,5 +249,6 @@ bool TestEzMeshObj(const std::string& vTest) {
     else IfTestExist(TestEzMeshObj_Errors);
     else IfTestExist(TestEzMeshObj_Files);
     else IfTestExist(TestEzMeshObj_ModelKeepsItsObjects);
+    else IfTestExist(TestEzMeshObj_ModelKeepsItsUvs);
     return false;
 }

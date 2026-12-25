@@ -32,7 +32,8 @@ SOFTWARE.
 // lines, strips, loops, triangles, fans), its POSITION, its NORMAL, its COLOR_0
 // (floats, or bytes and shorts made 0 to 1 ; without it the baseColorFactor of
 // its material, white when the material says none, black without material), its
-// indices. An instance for each node of the scene that carries a mesh, depth
+// TEXCOORD_0 (as the file gives it, its v going down the picture ; no uvs
+// without it), its indices. An instance for each node of the scene that carries a mesh, depth
 // first in the order of the scene, its model matrix its transformation composed
 // with those of its parents (a matrix, or translation rotation scale), never put
 // into the vertices ; a file without scene : each mesh as it is. What is not read
@@ -569,6 +570,20 @@ private:
             }
             if (((colorComponents != 3U) && (colorComponents != 4U)) || ((colors.size() / colorComponents) != vertexCount)) {
                 return fail(aoError, "the COLOR_0 of a primitive is no VEC3 nor VEC4 of its vertices", 0U);
+            }
+        }
+        std::vector<double> uvs;
+        const auto* pUv = attributes.find("TEXCOORD_0");
+        if (pUv != nullptr) {
+            if (!readAccessor(aoDoc, pUv->asInteger(), uvs, components, aoError)) {
+                return false;
+            }
+            if ((components != kFloatsPerUv) || ((uvs.size() / kFloatsPerUv) != vertexCount)) {
+                return fail(aoError, "the TEXCOORD_0 of a primitive is no VEC2 of its vertices", 0U);
+            }
+            aoMesh.uvs.reserve(uvs.size());
+            for (const double value : uvs) {
+                aoMesh.uvs.push_back(static_cast<float>(value));
             }
         }
         bool hasMaterialColor = false;

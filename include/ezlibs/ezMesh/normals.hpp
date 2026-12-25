@@ -48,6 +48,8 @@ namespace mesh {
 
 // the floats of a vertex : position xyz, normal xyz, color rgb
 const size_t kFloatsPerVertex = 9U;
+// a texture coordinate of a vertex : u, v
+const size_t kFloatsPerUv = 2U;
 
 class Normals {
 public:

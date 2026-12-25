@@ -68,6 +68,7 @@ struct ModelMesh {
     std::string name;
     Primitive primitive{Primitive::Triangles};
     std::vector<float> vertices;    // kFloatsPerVertex a vertex
+    std::vector<float> uvs;         // kFloatsPerUv a vertex, as the file gives them ; empty when it gives none
     std::vector<uint32_t> indices;  // the vertices in their order when empty
     bool normalsMade{false};        // a mesh of triangles whose file gave no normal for some vertex : all of them made
     size_t getVertexCount() const {

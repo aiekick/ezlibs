@@ -28,7 +28,9 @@ SOFTWARE.
 
 // The ply reader, as a model : ascii, binary little endian and big endian. Its
 // vertices as they are : the element vertex gives x y z, nx ny nz, red green
-// blue (bytes made 0 to 1, shorts too, floats taken as they are) ; a mesh of
+// blue (bytes made 0 to 1, shorts too, floats taken as they are), its texture
+// coordinates (u v, s t, texture_u texture_v or texture_s texture_t, as the
+// file gives them ; no uvs without them) ; a mesh of
 // its faces (the list vertex_indices, or vertex_index ; a polygon made
 // triangles from its first corner), a mesh of its edges (vertex1 vertex2), its
 // vertices as points when it has neither ; each with an instance of no move.
@@ -56,6 +58,8 @@ public:
         }
         Data data(aBytes, header.dataStart, header.format, header.headerLines);
         std::vector<float> vertices;
+        std::vector<float> uvs;
+        bool hasUvs = false;
         std::vector<uint32_t> faces;
         std::vector<uint32_t> edges;
         bool hasNormals = false;
@@ -72,6 +76,7 @@ public:
                     return fail(aoError, "the vertices have no x y z", header.headerLines, 0U);
                 }
                 hasNormals = (slots.normal[0] >= 0) && (slots.normal[1] >= 0) && (slots.normal[2] >= 0);
+                hasUvs = (slots.uv[0] >= 0) && (slots.uv[1] >= 0);
                 vertexCount = element.count;
             }
             const int32_t faceList = isFace ? faceListOf(element) : -1;
@@ -80,6 +85,9 @@ public:
             for (uint64_t itemIdx = 0U; itemIdx < element.count; ++itemIdx) {
                 if (isVertex) {
                     vertices.resize(static_cast<size_t>(itemIdx + 1U) * kFloatsPerVertex, 0.0f);
+                    if (hasUvs) {
+                        uvs.resize(static_cast<size_t>(itemIdx + 1U) * kFloatsPerUv, 0.0f);
+                    }
                 }
                 uint32_t edge[2] = {0U, 0U};
                 for (size_t propIdx = 0U; propIdx < element.properties.size(); ++propIdx) {
@@ -90,6 +98,11 @@ public:
                     }
                     if (isVertex && !values.empty()) {
                         storeVertexValue(slots, static_cast<int32_t>(propIdx), property.type, values[0], &vertices[static_cast<size_t>(itemIdx) * kFloatsPerVertex]);
+                        for (size_t axis = 0U; hasUvs && (axis < kFloatsPerUv); ++axis) {
+                            if (slots.uv[axis] == static_cast<int32_t>(propIdx)) {
+                                uvs[(static_cast<size_t>(itemIdx) * kFloatsPerUv) + axis] = static_cast<float>(values[0]);
+                            }
+                        }
                     }
                     if (isFace && (static_cast<int32_t>(propIdx) == faceList)) {
                         if (values.size() < 3U) {
@@ -127,10 +140,11 @@ public:
             }
         }
         // its faces, its edges ; its vertices alone, points
-        const auto addMesh = [&aoModel, &vertices, hasNormals](Primitive aPrimitive, const std::vector<uint32_t>& aIndices) {
+        const auto addMesh = [&aoModel, &vertices, &uvs, hasNormals](Primitive aPrimitive, const std::vector<uint32_t>& aIndices) {
             ModelMesh mesh;
             mesh.primitive = aPrimitive;
             mesh.vertices = vertices;
+            mesh.uvs = uvs;
             mesh.indices = aIndices;
             Models::finish(mesh, !hasNormals);
             Instance instance;
@@ -202,6 +216,7 @@ private:
         int32_t color[3]{-1, -1, -1};
         int32_t normal[3]{-1, -1, -1};
         int32_t position[3]{-1, -1, -1};
+        int32_t uv[2]{-1, -1};
     };
 
     // the values of the data, read one after the other, ascii or binary
@@ -518,6 +533,17 @@ private:
                 }
                 int32_t* pSlot = (nameIdx < 3U) ? &slots.position[nameIdx] : ((nameIdx < 6U) ? &slots.normal[nameIdx - 3U] : &slots.color[nameIdx - 6U]);
                 *pSlot = static_cast<int32_t>(propIdx);
+            }
+        }
+        // its texture coordinates, by the first pair of names it has
+        static const char* const sUvNames[4][2] = {{"u", "v"}, {"s", "t"}, {"texture_u", "texture_v"}, {"texture_s", "texture_t"}};
+        for (const auto& names : sUvNames) {
+            const int32_t first = propertyOf(aElement, names[0]);
+            const int32_t second = propertyOf(aElement, names[1]);
+            if ((first >= 0) && (second >= 0)) {
+                slots.uv[0] = first;
+                slots.uv[1] = second;
+                break;
             }
         }
         return slots;

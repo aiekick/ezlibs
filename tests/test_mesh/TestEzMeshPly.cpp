@@ -203,6 +203,32 @@ bool TestEzMeshPly_ModelKeepsItsVertices() {
     return true;
 }
 
+// the texture coordinates of its vertices, by the names a file may give them (u v, s t, texture_u texture_v...) ;
+// none without them
+bool TestEzMeshPly_ModelKeepsItsUvs() {
+    const char* const names[4][2] = {{"u", "v"}, {"s", "t"}, {"texture_u", "texture_v"}, {"texture_s", "texture_t"}};
+    for (const auto& pair : names) {
+        const std::string text = std::string("ply\nformat ascii 1.0\n") +
+            "element vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty float " + pair[0] + "\nproperty float " + pair[1] +
+            "\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n"
+            "0 0 0 0 0\n1 0 0 1 0\n0 1 0 0.25 0.75\n3 0 1 2\n";
+        ez::mesh::Model model;
+        ez::mesh::Error error;
+        CTEST_ASSERT(ez::mesh::Ply::readModel(bytesOf(text.c_str()), model, error));
+        const auto& faces = model.meshes[0];
+        CTEST_ASSERT(faces.uvs.size() == 6U);
+        CTEST_ASSERT(near(faces.uvs[2], 1.0f) && near(faces.uvs[4], 0.25f) && near(faces.uvs[5], 0.75f));
+    }
+    const char* const bare =
+        "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty float u\nend_header\n"
+        "0 0 0 1\n1 0 0 1\n0 1 0 1\n";
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Ply::readModel(bytesOf(bare), model, error));
+    CTEST_ASSERT(model.meshes[0].uvs.empty());  // an u without its v is no uv
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -217,5 +243,6 @@ bool TestEzMeshPly(const std::string& vTest) {
     else IfTestExist(TestEzMeshPly_ReadPast);
     else IfTestExist(TestEzMeshPly_Errors);
     else IfTestExist(TestEzMeshPly_ModelKeepsItsVertices);
+    else IfTestExist(TestEzMeshPly_ModelKeepsItsUvs);
     return false;
 }
