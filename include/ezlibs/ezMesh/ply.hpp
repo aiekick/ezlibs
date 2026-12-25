@@ -26,14 +26,16 @@ SOFTWARE.
 
 // ezMesh is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// The ply reader : ascii, binary little endian and big endian. The element
-// vertex gives x y z, nx ny nz, red green blue (bytes made 0 to 1, shorts too,
-// floats taken as they are) ; the element face its list vertex_indices (or
-// vertex_index), a polygon as a fan from its first corner. Every other element
-// and property is read past. A header that is none, data cut short, an index out
+// The ply reader, as a model : ascii, binary little endian and big endian. Its
+// vertices as they are : the element vertex gives x y z, nx ny nz, red green
+// blue (bytes made 0 to 1, shorts too, floats taken as they are) ; a mesh of
+// its faces (the list vertex_indices, or vertex_index ; a polygon made
+// triangles from its first corner), a mesh of its edges (vertex1 vertex2), its
+// vertices as points when it has neither ; each with an instance of no move.
+// Every other element and property is read past. A header that is none, data cut short, an index out
 // of the vertices : an error that says its line (ascii) or its byte (binary).
 
-#include "mesh.hpp"
+#include "model.hpp"
 
 #include <cstring>
 #include <fstream>
@@ -46,23 +48,23 @@ namespace mesh {
 
 class Ply {
 public:
-    static bool read(const std::vector<uint8_t>& aBytes, Mesh& aoMesh, Error& aoError) {
+    static bool readModel(const std::vector<uint8_t>& aBytes, Model& aoModel, Error& aoError) {
+        aoModel = Model();
         Header header;
         if (!readHeader(aBytes, header, aoError)) {
             return false;
         }
         Data data(aBytes, header.dataStart, header.format, header.headerLines);
-        std::vector<float> positions;
-        std::vector<float> normals;
-        std::vector<float> colors;
+        std::vector<float> vertices;
+        std::vector<uint32_t> faces;
+        std::vector<uint32_t> edges;
         bool hasNormals = false;
-        bool hasColors = false;
-        Builder builder;
-        std::vector<Corner> corners;
+        uint64_t vertexCount = 0U;
         std::vector<double> values;
         for (const auto& element : header.elements) {
             const bool isVertex = (element.name == "vertex");
             const bool isFace = (element.name == "face");
+            const bool isEdge = (element.name == "edge");
             Slots slots;
             if (isVertex) {
                 slots = slotsOf(element);
@@ -70,10 +72,16 @@ public:
                     return fail(aoError, "the vertices have no x y z", header.headerLines, 0U);
                 }
                 hasNormals = (slots.normal[0] >= 0) && (slots.normal[1] >= 0) && (slots.normal[2] >= 0);
-                hasColors = (slots.color[0] >= 0) && (slots.color[1] >= 0) && (slots.color[2] >= 0);
+                vertexCount = element.count;
             }
             const int32_t faceList = isFace ? faceListOf(element) : -1;
+            const int32_t edgeFrom = isEdge ? propertyOf(element, "vertex1") : -1;
+            const int32_t edgeTo = isEdge ? propertyOf(element, "vertex2") : -1;
             for (uint64_t itemIdx = 0U; itemIdx < element.count; ++itemIdx) {
+                if (isVertex) {
+                    vertices.resize(static_cast<size_t>(itemIdx + 1U) * kFloatsPerVertex, 0.0f);
+                }
+                uint32_t edge[2] = {0U, 0U};
                 for (size_t propIdx = 0U; propIdx < element.properties.size(); ++propIdx) {
                     const auto& property = element.properties[propIdx];
                     values.clear();
@@ -81,58 +89,90 @@ public:
                         return fail(aoError, "the data stop before the end of the element " + element.name, data.getLine(), data.getOffset());
                     }
                     if (isVertex && !values.empty()) {
-                        storeVertexValue(slots, static_cast<int32_t>(propIdx), property.type, values[0], static_cast<size_t>(itemIdx) * 3U, positions, normals, colors);
+                        storeVertexValue(slots, static_cast<int32_t>(propIdx), property.type, values[0], &vertices[static_cast<size_t>(itemIdx) * kFloatsPerVertex]);
                     }
                     if (isFace && (static_cast<int32_t>(propIdx) == faceList)) {
-                        const size_t vertexCount = positions.size() / 3U;
-                        corners.clear();
+                        if (values.size() < 3U) {
+                            return fail(aoError, "a face has less than three corners", data.getLine(), data.getOffset());
+                        }
                         for (const double index : values) {
-                            if ((index < 0.0) || (index >= static_cast<double>(vertexCount))) {
+                            if (!isVertexOf(index, vertexCount)) {
                                 return fail(aoError, "a face names the vertex " + std::to_string(static_cast<int64_t>(index)) + ", the file has " +
                                         std::to_string(vertexCount),
                                     data.getLine(), data.getOffset());
                             }
-                            const auto rank = static_cast<size_t>(index);
-                            Corner corner;
-                            for (size_t axis = 0U; axis < 3U; ++axis) {
-                                corner.position[axis] = positions[(rank * 3U) + axis];
-                                if (hasNormals) {
-                                    corner.normal[axis] = normals[(rank * 3U) + axis];
-                                }
-                                if (hasColors) {
-                                    corner.color[axis] = colors[(rank * 3U) + axis];
-                                }
-                            }
-                            corner.hasNormal = hasNormals;
-                            corner.hasColor = hasColors;
-                            corners.push_back(corner);
                         }
-                        if (corners.size() < 3U) {
-                            return fail(aoError, "a face has less than three corners", data.getLine(), data.getOffset());
+                        // a polygon made triangles from its first corner
+                        for (size_t cornerIdx = 2U; cornerIdx < values.size(); ++cornerIdx) {
+                            faces.push_back(static_cast<uint32_t>(values[0]));
+                            faces.push_back(static_cast<uint32_t>(values[cornerIdx - 1U]));
+                            faces.push_back(static_cast<uint32_t>(values[cornerIdx]));
                         }
-                        builder.addPolygon(corners);
+                    }
+                    const auto prop = static_cast<int32_t>(propIdx);
+                    if (isEdge && ((prop == edgeFrom) || (prop == edgeTo)) && !values.empty()) {
+                        if (!isVertexOf(values[0], vertexCount)) {
+                            return fail(aoError, "an edge names the vertex " + std::to_string(static_cast<int64_t>(values[0])) + ", the file has " +
+                                    std::to_string(vertexCount),
+                                data.getLine(), data.getOffset());
+                        }
+                        edge[(prop == edgeFrom) ? 0 : 1] = static_cast<uint32_t>(values[0]);
                     }
                 }
-                if (isVertex) {
-                    positions.resize(static_cast<size_t>(itemIdx + 1U) * 3U, 0.0f);
-                    normals.resize(static_cast<size_t>(itemIdx + 1U) * 3U, 0.0f);
-                    colors.resize(static_cast<size_t>(itemIdx + 1U) * 3U, 0.0f);
+                if (isEdge && (edgeFrom >= 0) && (edgeTo >= 0)) {
+                    edges.push_back(edge[0]);
+                    edges.push_back(edge[1]);
                 }
                 data.endItem();
             }
         }
-        builder.finish(aoMesh);
+        // its faces, its edges ; its vertices alone, points
+        const auto addMesh = [&aoModel, &vertices, hasNormals](Primitive aPrimitive, const std::vector<uint32_t>& aIndices) {
+            ModelMesh mesh;
+            mesh.primitive = aPrimitive;
+            mesh.vertices = vertices;
+            mesh.indices = aIndices;
+            Models::finish(mesh, !hasNormals);
+            Instance instance;
+            instance.mesh = aoModel.meshes.size();
+            aoModel.meshes.push_back(mesh);
+            aoModel.instances.push_back(instance);
+        };
+        if (!faces.empty()) {
+            addMesh(Primitive::Triangles, faces);
+        }
+        if (!edges.empty()) {
+            addMesh(Primitive::Lines, edges);
+        }
+        if (faces.empty() && edges.empty() && !vertices.empty()) {
+            addMesh(Primitive::Points, std::vector<uint32_t>());
+        }
+        return true;
+    }
+
+    static bool readModelFile(const std::string& aFilePath, Model& aoModel, Error& aoError) {
+        std::vector<uint8_t> bytes;
+        if (!readBytes(aFilePath, bytes, aoError)) {
+            return false;
+        }
+        return readModel(bytes, aoModel, aoError);
+    }
+
+    // the triangles of the model in one mesh (Models::unfold)
+    static bool read(const std::vector<uint8_t>& aBytes, Mesh& aoMesh, Error& aoError) {
+        Model model;
+        if (!readModel(aBytes, model, aoError)) {
+            return false;
+        }
+        Models::unfold(model, aoMesh);
         return true;
     }
 
     static bool readFile(const std::string& aFilePath, Mesh& aoMesh, Error& aoError) {
-        std::ifstream file(aFilePath, std::ios::in | std::ios::binary);
-        if (!file.is_open()) {
-            aoError = Error();
-            aoError.message = "the file cannot be read : " + aFilePath;
+        std::vector<uint8_t> bytes;
+        if (!readBytes(aFilePath, bytes, aoError)) {
             return false;
         }
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         return read(bytes, aoMesh, aoError);
     }
 
@@ -310,6 +350,28 @@ private:
         size_t m_offset;
     };
 
+    static bool readBytes(const std::string& aFilePath, std::vector<uint8_t>& aoBytes, Error& aoError) {
+        std::ifstream file(aFilePath, std::ios::in | std::ios::binary);
+        if (!file.is_open()) {
+            aoError = Error();
+            aoError.message = "the file cannot be read : " + aFilePath;
+            return false;
+        }
+        aoBytes.assign((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        return true;
+    }
+    static bool isVertexOf(double aIndex, uint64_t aVertexCount) {
+        return (aIndex >= 0.0) && (aIndex < static_cast<double>(aVertexCount));
+    }
+    // the place of a property that is no list among those of an element, -1 when it has none of that name
+    static int32_t propertyOf(const Element& aElement, const char* apName) {
+        for (size_t propIdx = 0U; propIdx < aElement.properties.size(); ++propIdx) {
+            if ((!aElement.properties[propIdx].isList) && (aElement.properties[propIdx].name == apName)) {
+                return static_cast<int32_t>(propIdx);
+            }
+        }
+        return -1;
+    }
     static bool fail(Error& aoError, const std::string& aMessage, size_t aLine, size_t aOffset) {
         aoError = Error();
         aoError.message = aMessage;
@@ -482,28 +544,19 @@ private:
         return static_cast<float>(aValue);
     }
 
-    // a value of the vertex whose three floats start at aBase, where its property says
-    static void storeVertexValue(const Slots& aSlots, int32_t aProperty, Type aType, double aValue, size_t aBase, std::vector<float>& aoPositions,
-        std::vector<float>& aoNormals, std::vector<float>& aoColors) {
-        const size_t base = aBase;
+    // a value of a vertex, where its property says : its position, its normal, its color
+    static void storeVertexValue(const Slots& aSlots, int32_t aProperty, Type aType, double aValue, float* apoVertex) {
         for (size_t axis = 0U; axis < 3U; ++axis) {
             if (aSlots.position[axis] == aProperty) {
-                setAt(aoPositions, base, axis, static_cast<float>(aValue));
+                apoVertex[axis] = static_cast<float>(aValue);
             }
             if (aSlots.normal[axis] == aProperty) {
-                setAt(aoNormals, base, axis, static_cast<float>(aValue));
+                apoVertex[3U + axis] = static_cast<float>(aValue);
             }
             if (aSlots.color[axis] == aProperty) {
-                setAt(aoColors, base, axis, colorOf(aType, aValue));
+                apoVertex[6U + axis] = colorOf(aType, aValue);
             }
         }
-    }
-    // the value of an axis of the vertex starting at aBase, the values grown to hold it
-    static void setAt(std::vector<float>& aoValues, size_t aBase, size_t aAxis, float aValue) {
-        if (aoValues.size() < (aBase + 3U)) {
-            aoValues.resize(aBase + 3U, 0.0f);
-        }
-        aoValues[aBase + aAxis] = aValue;
     }
 };
 

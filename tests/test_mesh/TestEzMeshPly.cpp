@@ -171,6 +171,38 @@ bool TestEzMeshPly_Errors() {
     return true;
 }
 
+// as a model : its vertices as they are, a mesh of its faces and a mesh of its edges ; a cloud of points alone is a
+// mesh of points ; normals made for the faces only
+bool TestEzMeshPly_ModelKeepsItsVertices() {
+    const char* const text =
+        "ply\nformat ascii 1.0\n"
+        "element vertex 5\nproperty float x\nproperty float y\nproperty float z\n"
+        "element face 1\nproperty list uchar int vertex_indices\n"
+        "element edge 2\nproperty int vertex1\nproperty int vertex2\n"
+        "end_header\n"
+        "0 0 0\n1 0 0\n1 1 0\n0 1 0\n5 5 5\n"
+        "4 0 1 2 3\n"
+        "0 1\n1 2\n";
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Ply::readModel(bytesOf(text), model, error));
+    CTEST_ASSERT((model.meshes.size() == 2U) && (model.instances.size() == 2U));
+    const auto& faces = model.meshes[0];
+    CTEST_ASSERT((faces.primitive == ez::mesh::Primitive::Triangles) && (faces.getVertexCount() == 5U));
+    CTEST_ASSERT(faces.indices == std::vector<uint32_t>({0U, 1U, 2U, 0U, 2U, 3U}));
+    CTEST_ASSERT(faces.normalsMade && near(faces.vertices[5], 1.0f));
+    const auto& edges = model.meshes[1];
+    CTEST_ASSERT((edges.primitive == ez::mesh::Primitive::Lines) && (edges.indices == std::vector<uint32_t>({0U, 1U, 1U, 2U})));
+    CTEST_ASSERT((!edges.normalsMade) && (edges.vertices[5] == 0.0f));
+    const char* const cloud =
+        "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n"
+        "0 0 0\n1 0 0\n0 1 0\n";
+    CTEST_ASSERT(ez::mesh::Ply::readModel(bytesOf(cloud), model, error));
+    CTEST_ASSERT((model.meshes.size() == 1U) && (model.meshes[0].primitive == ez::mesh::Primitive::Points) && model.meshes[0].indices.empty());
+    CTEST_ASSERT(model.getTriangleCount() == 0U);
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -184,5 +216,6 @@ bool TestEzMeshPly(const std::string& vTest) {
     else IfTestExist(TestEzMeshPly_BinaryBothEndians);
     else IfTestExist(TestEzMeshPly_ReadPast);
     else IfTestExist(TestEzMeshPly_Errors);
+    else IfTestExist(TestEzMeshPly_ModelKeepsItsVertices);
     return false;
 }

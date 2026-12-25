@@ -4,12 +4,29 @@ The meshes of files, in the headers of `include/ezlibs/ezMesh/`, namespace `ez::
 
 | Header | What it holds |
 |-|-|
-|`ezMesh.hpp`|All of them, and `readFile` : the reader chosen by the extension of the file|
+|`ezMesh.hpp`|All of them, and `readModel` / `readFile` : the reader chosen by the extension of the file|
+|`model.hpp`|`Model` (its meshes and its instances), `ModelMesh` (the vertices of the file, its indices, its `Primitive`), `Instance` (a mesh and its model matrix), `Models` (the triangles of a mesh, a mesh finished, a model unfolded into a `Mesh`)|
 |`mesh.hpp`|`Mesh` (triangles without indices, 9 floats a vertex : position, normal, color rgb 0 to 1), `Error` (its message, its line in a text, its byte in a binary), `Builder` (the triangles collected corner by corner), `Numbers` (read with a dot whatever the locale)|
 |`normals.hpp`|`Normals` : the normals made again, flat or smooth|
 |`obj.hpp`|`Obj` : the Wavefront obj reader|
 |`ply.hpp`|`Ply` : the ply reader, ascii and binary (little and big endian)|
 |`gltf.hpp`|`Gltf` : the glTF 2.0 reader, `.gltf` and `.glb`|
+
+## The model
+
+A model is read as its file gives it, as little changed as can be : `readModel`.
+
+- **Its meshes** : the vertices of the file (9 floats : position, normal, color), its indices as the file gives them
+  (none : its vertices in their order), its way of drawing (`Primitive` : points, lines, line loop, line strip,
+  triangles, triangle strip, triangle fan, the modes of glTF), its name.
+- **Its instances** : a mesh and its model matrix (by columns), its place in the scene, never put into its vertices.
+  A mesh carried by two nodes is read once, with two instances.
+- **What changes** is what has to : a polygon made triangles from its first corner (the one change OpenGL core
+  needs), a normal absent from a mesh of triangles made (smooth, `Normals::makeShared` : the vertices stay those of
+  the file), a color absent black. Lines and points have no normal made.
+- **Unfolded** (`Models::unfold`), a model is a `Mesh` : its triangles, each instance placed by its matrix (normals
+  turned by the normal matrix, a mirror turning the triangles back) ; `readFile` and the `read` of each reader give
+  that.
 
 ## The mesh
 
@@ -29,33 +46,29 @@ none. A triangle of no area keeps the normals it had.
 
 ## obj
 
-`v` (its color when the line gives it : `v x y z r g b`), `vn`, `f` : a polygon as a fan from its first corner,
-`v`, `v/vt`, `v//vn`, `v/vt/vn`, negative indices counted back from the last one read. The rest (`vt`, `o`, `g`,
-`s`, `usemtl`, `mtllib`, `l`, `p`...) is read past.
+A mesh of each object (`o`) for each way it draws : its faces (`f`, a polygon made triangles from its first corner),
+its lines (`l`, segments), its points (`p`) ; faces before any `o` are a first mesh. `v` (its color when the line
+gives it : `v x y z r g b`), `vn`. A vertex is a position with its normal (`v`, `v/vt`, `v//vn`, `v/vt/vn`), shared by
+the corners that name the same ; negative indices count back from the last one read. The rest (`vt`, `g`, `s`,
+`usemtl`, `mtllib`...) is read past. An obj places nothing : each instance has no move.
 
 ## ply
 
-ascii, `binary_little_endian`, `binary_big_endian`. The element `vertex` gives `x y z`, `nx ny nz`, `red green blue`
-(bytes and shorts made 0 to 1, floats as they are) ; the element `face` its list `vertex_indices` (or `vertex_index`),
-a polygon as a fan. Every other element and property is read past.
+ascii, `binary_little_endian`, `binary_big_endian`. Its vertices as they are : the element `vertex` gives `x y z`,
+`nx ny nz`, `red green blue` (bytes and shorts made 0 to 1, floats as they are). A mesh of its faces (the list
+`vertex_indices`, or `vertex_index`, a polygon made triangles), a mesh of its edges (`edge` : `vertex1 vertex2`), its
+vertices as points when it has neither. Every other element and property is read past.
 
 ## glTF
 
 A `.gltf` (its buffers in files beside it, their uris `%XX` decoded, or in `data:` uris of base64) or a `.glb` (its
-json chunk, its binary chunk for the buffer without uri). The mesh read is the first one of the scene : the first
-node that carries one, depth first in the order of the scene, its transformation composed with those of its parents
-(a `matrix`, or `translation` `rotation` `scale`) ; a file without scene gives its first mesh as it is. Each primitive
-of the mesh in triangles (`TRIANGLES`, and `TRIANGLE_STRIP` and `TRIANGLE_FAN` unfolded ; points and lines are no
-triangles), indexed or not :
-
-- `POSITION`, moved and turned by the matrix ;
-- `NORMAL`, turned by the normal matrix (the inverse transpose) ;
-- `COLOR_0` (floats, or normalized bytes and shorts) ; without it the `baseColorFactor` of the material (white when
-  the material says none), black without material.
-
-A transformation that mirrors (a negative scale) turns the order of the triangles back : the outside stays out. Not
-read, and said : an extension the file requires (`extensionsRequired` : draco, meshopt...), a sparse accessor. The
-other meshes of the file (the multi mesh) are not read yet.
+json chunk, its binary chunk for the buffer without uri). A mesh of each primitive, as it is : its mode, its indices,
+its `POSITION`, its `NORMAL`, its `COLOR_0` (floats, or normalized bytes and shorts ; without it the
+`baseColorFactor` of the material, white when the material says none, black without material). An instance for each
+node of the scene that carries a mesh, depth first in the order of the scene, its model matrix its transformation
+composed with those of its parents (a `matrix`, or `translation` `rotation` `scale`) ; a file without scene gives
+each mesh as it is. Not read, and said : an extension the file requires (`extensionsRequired` : draco, meshopt...),
+a sparse accessor.
 
 ## Errors
 
@@ -65,8 +78,12 @@ header that is none, data cut short. The error says the line of a text, the byte
 ```cpp
 #include <ezlibs/ezMesh/ezMesh.hpp>
 
-ez::mesh::Mesh mesh;
+ez::mesh::Model model;
 ez::mesh::Error error;
+if (ez::mesh::readModel("scene.gltf", model, error)) {
+    printf("%zu meshes, %zu instances, %zu triangles\n", model.meshes.size(), model.instances.size(), model.getTriangleCount());
+}
+ez::mesh::Mesh mesh;  // the triangles unfolded, each instance placed
 if (!ez::mesh::readFile("suzanne.obj", mesh, error)) {
     printf("%s (line %zu, byte %zu)\n", error.message.c_str(), error.line, error.offset);
 }

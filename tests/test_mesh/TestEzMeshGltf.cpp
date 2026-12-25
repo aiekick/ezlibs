@@ -321,6 +321,42 @@ bool TestEzMeshGltf_Errors() {
     return true;
 }
 
+// as a model : a mesh of each primitive as it is (its mode, its indices, its vertices never moved), read once ; an
+// instance of each node that carries it, its model matrix composed with its parents ; normals made for triangles only
+bool TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces() {
+    Bin bin;
+    const auto positions = bin.addFloats({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f});
+    const auto indices = bin.addShorts({0U, 1U, 2U, 3U});
+    const auto accessors = accessor(positions, 4U, 5126, "VEC3") + "," + accessor(indices, 4U, 5123, "SCALAR");
+    const std::string primitives = "{\"attributes\":{\"POSITION\":0},\"indices\":1,\"mode\":5},{\"attributes\":{\"POSITION\":0},\"mode\":3}";
+    const std::string nodes =
+        ",\"scenes\":[{\"nodes\":[0]}],"
+        "\"nodes\":[{\"translation\":[0,0,5],\"children\":[1,2]},{\"name\":\"left\",\"translation\":[-2,0,0],\"mesh\":0},"
+        "{\"name\":\"right\",\"translation\":[2,0,0],\"mesh\":0}]";
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Gltf::readModel(bytesOf(gltfOf(bin, accessors, primitives, nodes)), "", model, error));
+    CTEST_ASSERT((model.meshes.size() == 2U) && (model.instances.size() == 4U));
+    const auto& strip = model.meshes[0];
+    CTEST_ASSERT((strip.primitive == ez::mesh::Primitive::TriangleStrip) && (strip.indices == std::vector<uint32_t>({0U, 1U, 2U, 3U})));
+    CTEST_ASSERT((strip.getVertexCount() == 4U) && near(strip.vertices[9], 1.0f) && near(strip.vertices[2], 0.0f));  // never moved
+    CTEST_ASSERT(strip.normalsMade && (strip.getTriangleCount() == 2U));
+    CTEST_ASSERT(near(strip.vertices[5], 1.0f) && near(strip.vertices[14], 1.0f));  // both triangles of the strip face +z
+    const auto& line = model.meshes[1];
+    CTEST_ASSERT((line.primitive == ez::mesh::Primitive::LineStrip) && line.indices.empty() && (!line.normalsMade));
+    // the two nodes : the same meshes, each at its place
+    CTEST_ASSERT((model.instances[0].mesh == 0U) && (model.instances[1].mesh == 1U) && (model.instances[2].mesh == 0U));
+    CTEST_ASSERT((model.instances[0].name == "left") && (model.instances[2].name == "right"));
+    CTEST_ASSERT(near(static_cast<float>(model.instances[0].matrix[12]), -2.0f) && near(static_cast<float>(model.instances[0].matrix[14]), 5.0f));
+    CTEST_ASSERT(near(static_cast<float>(model.instances[2].matrix[12]), 2.0f));
+    CTEST_ASSERT(model.getTriangleCount() == 4U);
+    // unfolded : each instance placed
+    ez::mesh::Mesh mesh;
+    ez::mesh::Models::unfold(model, mesh);
+    CTEST_ASSERT((mesh.getTriangleCount() == 4U) && near(at(mesh, 0U, 0U), -2.0f) && near(at(mesh, 0U, 2U), 5.0f));
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -340,5 +376,6 @@ bool TestEzMeshGltf(const std::string& vTest) {
     else IfTestExist(TestEzMeshGltf_Glb);
     else IfTestExist(TestEzMeshGltf_BufferBeside);
     else IfTestExist(TestEzMeshGltf_Errors);
+    else IfTestExist(TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces);
     return false;
 }

@@ -115,17 +115,47 @@ public:
         }
     }
 
+    // the normals of a mesh of shared vertices, in place : each vertex takes the normals of the triangles around it
+    // (aCorners, three vertices a triangle), weighed by their areas, the vertices at the same place (within weld) as
+    // one ; a triangle turned to the side its vertices' normals were. the angle is not read : no vertex is split, the
+    // vertices stay those of the file
+    static void makeShared(std::vector<float>& aoVertices, const std::vector<uint32_t>& aCorners, const Settings& aSettings) {
+        const size_t vertexCount = aoVertices.size() / kFloatsPerVertex;
+        const size_t triangleCount = aCorners.size() / 3U;
+        const double tolerance = std::max(aSettings.weld * diagonalOf(aoVertices, vertexCount), 1e-12);
+        std::vector<uint32_t> place;
+        const size_t placeCount = weld(aoVertices, vertexCount, tolerance, place);
+        std::vector<double> sums(placeCount * 3U, 0.0);
+        for (size_t triIdx = 0U; triIdx < triangleCount; ++triIdx) {
+            const uint32_t* pCorner = &aCorners[triIdx * 3U];
+            if ((pCorner[0] >= vertexCount) || (pCorner[1] >= vertexCount) || (pCorner[2] >= vertexCount)) {
+                continue;
+            }
+            const float* pA = &aoVertices[pCorner[0] * kFloatsPerVertex];
+            const float* pB = &aoVertices[pCorner[1] * kFloatsPerVertex];
+            const float* pC = &aoVertices[pCorner[2] * kFloatsPerVertex];
+            double face[3];
+            normalOf(pA, pB, pC, face);
+            for (size_t cornerIdx = 0U; cornerIdx < 3U; ++cornerIdx) {
+                double* pSum = &sums[place[pCorner[cornerIdx]] * 3U];
+                for (size_t axis = 0U; axis < 3U; ++axis) {
+                    pSum[axis] += face[axis];
+                }
+            }
+        }
+        for (size_t vertexIdx = 0U; vertexIdx < vertexCount; ++vertexIdx) {
+            put(aoVertices, vertexIdx, &sums[place[vertexIdx] * 3U]);
+        }
+    }
+
 private:
-    // the normal of a triangle, its length twice its area, turned to the side of its vertices' normals
-    static void faceNormal(const std::vector<float>& aVertices, size_t aTriangle, double* apoNormal) {
-        const float* pA = &aVertices[(aTriangle * 3U) * kFloatsPerVertex];
-        const float* pB = pA + kFloatsPerVertex;
-        const float* pC = pB + kFloatsPerVertex;
-        const double e1[3] = {static_cast<double>(pB[0]) - pA[0], static_cast<double>(pB[1]) - pA[1], static_cast<double>(pB[2]) - pA[2]};
-        const double e2[3] = {static_cast<double>(pC[0]) - pA[0], static_cast<double>(pC[1]) - pA[1], static_cast<double>(pC[2]) - pA[2]};
+    // the normal of three vertices, its length twice their area, turned to the side of their normals
+    static void normalOf(const float* apA, const float* apB, const float* apC, double* apoNormal) {
+        const double e1[3] = {static_cast<double>(apB[0]) - apA[0], static_cast<double>(apB[1]) - apA[1], static_cast<double>(apB[2]) - apA[2]};
+        const double e2[3] = {static_cast<double>(apC[0]) - apA[0], static_cast<double>(apC[1]) - apA[1], static_cast<double>(apC[2]) - apA[2]};
         double normal[3] = {(e1[1] * e2[2]) - (e1[2] * e2[1]), (e1[2] * e2[0]) - (e1[0] * e2[2]), (e1[0] * e2[1]) - (e1[1] * e2[0])};
-        const double given[3] = {static_cast<double>(pA[3]) + pB[3] + pC[3], static_cast<double>(pA[4]) + pB[4] + pC[4],
-            static_cast<double>(pA[5]) + pB[5] + pC[5]};
+        const double given[3] = {static_cast<double>(apA[3]) + apB[3] + apC[3], static_cast<double>(apA[4]) + apB[4] + apC[4],
+            static_cast<double>(apA[5]) + apB[5] + apC[5]};
         if (((normal[0] * given[0]) + (normal[1] * given[1]) + (normal[2] * given[2])) < 0.0) {
             for (size_t axis = 0U; axis < 3U; ++axis) {
                 normal[axis] = -normal[axis];
@@ -134,6 +164,12 @@ private:
         for (size_t axis = 0U; axis < 3U; ++axis) {
             apoNormal[axis] = normal[axis];
         }
+    }
+
+    // the normal of a triangle, its length twice its area, turned to the side of its vertices' normals
+    static void faceNormal(const std::vector<float>& aVertices, size_t aTriangle, double* apoNormal) {
+        const float* pA = &aVertices[(aTriangle * 3U) * kFloatsPerVertex];
+        normalOf(pA, pA + kFloatsPerVertex, pA + (2U * kFloatsPerVertex), apoNormal);
     }
 
     // a normal written at a vertex, of length 1 ; one of no length leaves the vertex its own

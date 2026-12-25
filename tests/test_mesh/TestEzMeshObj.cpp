@@ -164,6 +164,44 @@ bool TestEzMeshObj_Files() {
     return true;
 }
 
+// as a model : a mesh of each object for each way it draws, its vertices shared (a position with its normal), its
+// indices as its corners say ; faces before any object are a first mesh ; each mesh with an instance of no move
+bool TestEzMeshObj_ModelKeepsItsObjects() {
+    const char* const text =
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+        "vn 0 0 1\nvn 0 0 -1\n"
+        "f 1 2 3\n"
+        "o quad\n"
+        "f 1//1 2//1 3//1 4//1\n"
+        "f 1//2 3//2 2//2\n"
+        "o wire\n"
+        "l 1 2 3\n"
+        "p 4\n";
+    ez::mesh::Model model;
+    ez::mesh::Error error;
+    CTEST_ASSERT(ez::mesh::Obj::readModel(text, model, error));
+    CTEST_ASSERT((model.meshes.size() == 4U) && (model.instances.size() == 4U));
+    const auto& first = model.meshes[0];
+    CTEST_ASSERT(first.name.empty() && (first.primitive == ez::mesh::Primitive::Triangles) && (first.getVertexCount() == 3U));
+    CTEST_ASSERT(first.normalsMade);
+    const auto& quad = model.meshes[1];
+    CTEST_ASSERT((quad.name == "quad") && (quad.indices == std::vector<uint32_t>({0U, 1U, 2U, 0U, 2U, 3U, 4U, 5U, 6U})));
+    CTEST_ASSERT(quad.getVertexCount() == 7U);  // the same positions with another normal are other vertices
+    CTEST_ASSERT(!quad.normalsMade && (quad.getTriangleCount() == 3U));
+    const auto& lines = model.meshes[2];
+    CTEST_ASSERT((lines.name == "wire") && (lines.primitive == ez::mesh::Primitive::Lines));
+    CTEST_ASSERT(lines.indices == std::vector<uint32_t>({0U, 1U, 1U, 2U}));
+    CTEST_ASSERT(!lines.normalsMade && (lines.getTriangleCount() == 0U));  // no normal made for lines
+    CTEST_ASSERT((lines.vertices[3] == 0.0f) && (lines.vertices[4] == 0.0f) && (lines.vertices[5] == 0.0f));
+    const auto& points = model.meshes[3];
+    CTEST_ASSERT((points.primitive == ez::mesh::Primitive::Points) && (points.indices == std::vector<uint32_t>({0U})));
+    for (const auto& instance : model.instances) {
+        CTEST_ASSERT(instance.matrix == ez::mesh::identityMatrix());
+    }
+    CTEST_ASSERT(model.getTriangleCount() == 4U);
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -180,5 +218,6 @@ bool TestEzMeshObj(const std::string& vTest) {
     else IfTestExist(TestEzMeshObj_ReadPast);
     else IfTestExist(TestEzMeshObj_Errors);
     else IfTestExist(TestEzMeshObj_Files);
+    else IfTestExist(TestEzMeshObj_ModelKeepsItsObjects);
     return false;
 }

@@ -72,3 +72,7 @@ AddTest("TestEzMeshGltf_FirstMeshOfTheScene")
 AddTest("TestEzMeshGltf_Glb")
 AddTest("TestEzMeshGltf_BufferBeside")
 AddTest("TestEzMeshGltf_Errors")
+
+AddTest("TestEzMeshObj_ModelKeepsItsObjects")
+AddTest("TestEzMeshPly_ModelKeepsItsVertices")
+AddTest("TestEzMeshGltf_ModelKeepsItsMeshesAndTheirPlaces")

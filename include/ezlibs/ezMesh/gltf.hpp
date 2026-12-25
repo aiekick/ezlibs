@@ -26,21 +26,20 @@ SOFTWARE.
 
 // ezMesh is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// The glTF 2.0 reader : a .gltf (its buffers in files beside it, or in data
-// uris of base64) or a .glb (its json chunk, its binary chunk). The mesh read is
-// the first one of the scene : the first node that carries one, depth first in
-// the order of the scene, its transformation composed with those of its parents
-// (a matrix, or translation rotation scale) ; a file without scene : its first
-// mesh, as it is. Each primitive of the mesh in triangles (TRIANGLES, and
-// TRIANGLE_STRIP and TRIANGLE_FAN unfolded ; points and lines are no triangles),
-// indexed or not ; its POSITION, its NORMAL (turned by the normal matrix), its
-// COLOR_0 (floats, or bytes and shorts made 0 to 1) ; without COLOR_0 the
-// baseColorFactor of its material (white when the material says none), black
-// without material. A transformation that mirrors turns the order of the
-// triangles back. What is not read is an error that says it : an extension the
-// file requires (draco, meshopt...), a sparse accessor, data out of their buffer.
+// The glTF 2.0 reader, as a model : a .gltf (its buffers in files beside it, or
+// in data uris of base64) or a .glb (its json chunk, its binary chunk). A mesh
+// of the model for each primitive of the file, as it is : its mode (points,
+// lines, strips, loops, triangles, fans), its POSITION, its NORMAL, its COLOR_0
+// (floats, or bytes and shorts made 0 to 1 ; without it the baseColorFactor of
+// its material, white when the material says none, black without material), its
+// indices. An instance for each node of the scene that carries a mesh, depth
+// first in the order of the scene, its model matrix its transformation composed
+// with those of its parents (a matrix, or translation rotation scale), never put
+// into the vertices ; a file without scene : each mesh as it is. What is not read
+// is an error that says it : an extension the file requires (draco, meshopt...),
+// a sparse accessor, data out of their buffer.
 
-#include "mesh.hpp"
+#include "model.hpp"
 #include "../ezBase64.hpp"
 #include "../ezJson.hpp"
 
@@ -50,7 +49,9 @@ SOFTWARE.
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ez {
@@ -58,8 +59,9 @@ namespace mesh {
 
 class Gltf {
 public:
-    // a .gltf text or the bytes of a .glb ; aBaseDir the folder its relative uris are read from
-    static bool read(const std::vector<uint8_t>& aBytes, const std::string& aBaseDir, Mesh& aoMesh, Error& aoError) {
+    // a .gltf text or the bytes of a .glb, as a model ; aBaseDir the folder its relative uris are read from
+    static bool readModel(const std::vector<uint8_t>& aBytes, const std::string& aBaseDir, Model& aoModel, Error& aoError) {
+        aoModel = Model();
         Document doc;
         doc.baseDir = aBaseDir;
         std::string jsonText;
@@ -77,23 +79,48 @@ public:
         if (!checkExtensions(doc.root, aoError)) {
             return false;
         }
-        double matrix[16];
-        int64_t meshIndex = -1;
-        if (!firstMesh(doc.root, meshIndex, matrix)) {
+        if (doc.root.get("meshes").size() == 0U) {
             return fail(aoError, "the file has no mesh", 0U);
         }
-        const auto& mesh = doc.root.get("meshes").at(static_cast<size_t>(meshIndex));
-        const auto& primitives = mesh.get("primitives");
-        Builder builder;
-        for (size_t primIdx = 0U; primIdx < primitives.size(); ++primIdx) {
-            if (!readPrimitive(doc, primitives.at(primIdx), matrix, builder, aoError)) {
-                return false;
+        const auto& scenes = doc.root.get("scenes");
+        const int64_t sceneIndex = doc.root.getInteger("scene", 0);
+        if ((sceneIndex >= 0) && (static_cast<size_t>(sceneIndex) < scenes.size())) {
+            const auto& sceneNodes = scenes.at(static_cast<size_t>(sceneIndex)).get("nodes");
+            const auto root = identityMatrix();
+            for (size_t nodeIdx = 0U; nodeIdx < sceneNodes.size(); ++nodeIdx) {
+                if (!addNode(doc, sceneNodes.at(nodeIdx).asInteger(), root, 0U, aoModel, aoError)) {
+                    return false;
+                }
+            }
+        } else {
+            // no scene : each mesh as it is
+            for (size_t meshIdx = 0U; meshIdx < doc.root.get("meshes").size(); ++meshIdx) {
+                if (!addInstances(doc, static_cast<int64_t>(meshIdx), identityMatrix(), std::string(), aoModel, aoError)) {
+                    return false;
+                }
             }
         }
-        if (builder.getVertexCount() == 0U) {
-            return fail(aoError, "the first mesh of the file has no triangle", 0U);
+        return true;
+    }
+
+    static bool readModelFile(const std::string& aFilePath, Model& aoModel, Error& aoError) {
+        std::vector<uint8_t> bytes;
+        if (!readBytes(aFilePath, bytes)) {
+            return fail(aoError, "the file cannot be read : " + aFilePath, 0U);
         }
-        builder.finish(aoMesh);
+        return readModel(bytes, folderOf(aFilePath), aoModel, aoError);
+    }
+
+    // the triangles of the model in one mesh, each instance placed (Models::unfold) ; a model of no triangle is an error
+    static bool read(const std::vector<uint8_t>& aBytes, const std::string& aBaseDir, Mesh& aoMesh, Error& aoError) {
+        Model model;
+        if (!readModel(aBytes, aBaseDir, model, aoError)) {
+            return false;
+        }
+        Models::unfold(model, aoMesh);
+        if (aoMesh.vertices.empty()) {
+            return fail(aoError, "the file has no triangle", 0U);
+        }
         return true;
     }
 
@@ -102,18 +129,16 @@ public:
         if (!readBytes(aFilePath, bytes)) {
             return fail(aoError, "the file cannot be read : " + aFilePath, 0U);
         }
-        const auto slash = aFilePath.find_last_of("/\\");
-        const std::string baseDir = (slash == std::string::npos) ? std::string() : aFilePath.substr(0U, slash + 1U);
-        return read(bytes, baseDir, aoMesh, aoError);
+        return read(bytes, folderOf(aFilePath), aoMesh, aoError);
     }
 
 private:
-    // the modes of a primitive that are triangles
+    // the mode of a primitive by default (triangles), and the last mode there is (triangle fan)
     static const int64_t kModeTriangles = 4;
-    static const int64_t kModeTriangleStrip = 5;
     static const int64_t kModeTriangleFan = 6;
 
     struct Document {
+        std::map<std::pair<int64_t, size_t>, size_t> meshOf;  // the mesh of the model each primitive of the file was read into
         std::string baseDir;
         std::vector<std::vector<uint8_t>> buffers;
         std::vector<bool> buffersRead;
@@ -251,53 +276,62 @@ private:
         apoMatrix[14] = translation[2];
     }
 
-    // the first node that carries a mesh, depth first from aNode, its matrix composed with aParent ; aDepth keeps a
-    // file whose nodes loop from looping
-    static bool findMesh(const json::Value& aRoot, int64_t aNode, const double* apParent, size_t aDepth, int64_t& aoMesh, double* apoMatrix) {
-        const auto& nodes = aRoot.get("nodes");
+    static std::string folderOf(const std::string& aFilePath) {
+        const auto slash = aFilePath.find_last_of("/\\");
+        return (slash == std::string::npos) ? std::string() : aFilePath.substr(0U, slash + 1U);
+    }
+
+    // a node and its children, depth first, each placed by its matrix composed with aParent : the instances of the
+    // mesh it carries ; aDepth keeps a file whose nodes loop from looping
+    static bool addNode(Document& aoDoc, int64_t aNode, const Matrix& aParent, size_t aDepth, Model& aoModel, Error& aoError) {
+        const auto& nodes = aoDoc.root.get("nodes");
         if ((aNode < 0) || (static_cast<size_t>(aNode) >= nodes.size()) || (aDepth > 64U)) {
-            return false;
+            return true;
         }
         const auto& node = nodes.at(static_cast<size_t>(aNode));
         double local[16];
-        double world[16];
+        Matrix world;
         localMatrix(node, local);
-        multiply(apParent, local, world);
+        multiply(aParent.data(), local, world.data());
         const auto* pMesh = node.find("mesh");
-        if ((pMesh != nullptr) && pMesh->isNumber() && (pMesh->asInteger() >= 0) && (static_cast<size_t>(pMesh->asInteger()) < aRoot.get("meshes").size())) {
-            aoMesh = pMesh->asInteger();
-            std::memcpy(apoMatrix, world, sizeof(world));
-            return true;
+        if ((pMesh != nullptr) && pMesh->isNumber() && (pMesh->asInteger() >= 0) && (static_cast<size_t>(pMesh->asInteger()) < aoDoc.root.get("meshes").size())) {
+            if (!addInstances(aoDoc, pMesh->asInteger(), world, node.getString("name", ""), aoModel, aoError)) {
+                return false;
+            }
         }
         const auto& children = node.get("children");
         for (size_t childIdx = 0U; childIdx < children.size(); ++childIdx) {
-            if (findMesh(aRoot, children.at(childIdx).asInteger(), world, aDepth + 1U, aoMesh, apoMatrix)) {
-                return true;
+            if (!addNode(aoDoc, children.at(childIdx).asInteger(), world, aDepth + 1U, aoModel, aoError)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 
-    // the mesh read and its matrix : the first of the scene, else the first of the file as it is
-    static bool firstMesh(const json::Value& aRoot, int64_t& aoMesh, double* apoMatrix) {
-        double root[16];
-        identity(root);
-        const auto& scenes = aRoot.get("scenes");
-        const int64_t sceneIndex = aRoot.getInteger("scene", 0);
-        if ((sceneIndex >= 0) && (static_cast<size_t>(sceneIndex) < scenes.size())) {
-            const auto& sceneNodes = scenes.at(static_cast<size_t>(sceneIndex)).get("nodes");
-            for (size_t nodeIdx = 0U; nodeIdx < sceneNodes.size(); ++nodeIdx) {
-                if (findMesh(aRoot, sceneNodes.at(nodeIdx).asInteger(), root, 0U, aoMesh, apoMatrix)) {
-                    return true;
+    // an instance of each primitive of a mesh of the file at a place ; a primitive is read once, whatever the nodes
+    // that carry its mesh
+    static bool addInstances(Document& aoDoc, int64_t aMesh, const Matrix& aMatrix, const std::string& aName, Model& aoModel, Error& aoError) {
+        const auto& mesh = aoDoc.root.get("meshes").at(static_cast<size_t>(aMesh));
+        const auto& primitives = mesh.get("primitives");
+        for (size_t primIdx = 0U; primIdx < primitives.size(); ++primIdx) {
+            const auto key = std::make_pair(aMesh, primIdx);
+            auto found = aoDoc.meshOf.find(key);
+            if (found == aoDoc.meshOf.end()) {
+                ModelMesh read;
+                read.name = mesh.getString("name", "");
+                if (!readPrimitive(aoDoc, primitives.at(primIdx), read, aoError)) {
+                    return false;
                 }
+                found = aoDoc.meshOf.insert(std::make_pair(key, aoModel.meshes.size())).first;
+                aoModel.meshes.push_back(read);
             }
+            Instance instance;
+            instance.mesh = found->second;
+            instance.matrix = aMatrix;
+            instance.name = aName;
+            aoModel.instances.push_back(instance);
         }
-        if (aRoot.get("meshes").size() > 0U) {
-            aoMesh = 0;
-            identity(apoMatrix);
-            return true;
-        }
-        return false;
+        return true;
     }
 
     // the bytes of a buffer : the binary chunk of a glb, a data uri of base64, a file beside the gltf ; read once
@@ -494,13 +528,14 @@ private:
         return true;
     }
 
-    // the triangles of a primitive, by the matrix : positions turned and moved, normals turned by the normal matrix,
-    // the order of a triangle turned back when the matrix mirrors
-    static bool readPrimitive(Document& aoDoc, const json::Value& aPrimitive, const double* apMatrix, Builder& aoBuilder, Error& aoError) {
+    // a primitive as it is : its way of drawing (its mode), its vertices (POSITION, NORMAL, COLOR_0 or the base color
+    // of its material), its indices ; the normals of a primitive of triangles made when it has none
+    static bool readPrimitive(Document& aoDoc, const json::Value& aPrimitive, ModelMesh& aoMesh, Error& aoError) {
         const auto mode = aPrimitive.getInteger("mode", kModeTriangles);
-        if ((mode != kModeTriangles) && (mode != kModeTriangleStrip) && (mode != kModeTriangleFan)) {
-            return true;  // points and lines are no triangles
+        if ((mode < 0) || (mode > kModeTriangleFan)) {
+            return fail(aoError, "a primitive has the mode " + std::to_string(mode) + ", which is none", 0U);
         }
+        aoMesh.primitive = static_cast<Primitive>(mode);
         const auto& attributes = aPrimitive.get("attributes");
         const auto* pPosition = attributes.find("POSITION");
         if (pPosition == nullptr) {
@@ -547,8 +582,21 @@ private:
                 hasMaterialColor = true;
             }
         }
-        // the corners in their order, by the indices when there are
-        std::vector<uint32_t> order;
+        aoMesh.vertices.resize(vertexCount * kFloatsPerVertex, 0.0f);
+        for (size_t vertexIdx = 0U; vertexIdx < vertexCount; ++vertexIdx) {
+            float* pVertex = &aoMesh.vertices[vertexIdx * kFloatsPerVertex];
+            for (size_t axis = 0U; axis < 3U; ++axis) {
+                pVertex[axis] = static_cast<float>(positions[(vertexIdx * 3U) + axis]);
+                if (!normals.empty()) {
+                    pVertex[3U + axis] = static_cast<float>(normals[(vertexIdx * 3U) + axis]);
+                }
+                if (!colors.empty()) {
+                    pVertex[6U + axis] = static_cast<float>(colors[(vertexIdx * colorComponents) + axis]);
+                } else if (hasMaterialColor) {
+                    pVertex[6U + axis] = static_cast<float>(materialColor[axis]);
+                }
+            }
+        }
         const auto* pIndices = aPrimitive.find("indices");
         if (pIndices != nullptr) {
             std::vector<double> indices;
@@ -558,85 +606,15 @@ private:
             if (components != 1U) {
                 return fail(aoError, "the indices of a primitive are no SCALAR", 0U);
             }
-            order.reserve(indices.size());
+            aoMesh.indices.reserve(indices.size());
             for (const double index : indices) {
                 if ((index < 0.0) || (index >= static_cast<double>(vertexCount))) {
                     return fail(aoError, "a primitive names the vertex " + std::to_string(static_cast<int64_t>(index)) + ", it has " + std::to_string(vertexCount), 0U);
                 }
-                order.push_back(static_cast<uint32_t>(index));
-            }
-        } else {
-            order.resize(vertexCount);
-            for (size_t vertexIdx = 0U; vertexIdx < vertexCount; ++vertexIdx) {
-                order[vertexIdx] = static_cast<uint32_t>(vertexIdx);
+                aoMesh.indices.push_back(static_cast<uint32_t>(index));
             }
         }
-        // the normal matrix : the inverse transpose of the 3x3 of the matrix, its cofactors over its determinant (the
-        // cofactors kept by columns, as the matrix) ; a determinant below 0 says a mirror
-        const double* pM = apMatrix;
-        const double cofactor[9] = {(pM[5] * pM[10]) - (pM[6] * pM[9]), (pM[6] * pM[8]) - (pM[4] * pM[10]), (pM[4] * pM[9]) - (pM[5] * pM[8]),
-            (pM[2] * pM[9]) - (pM[1] * pM[10]), (pM[0] * pM[10]) - (pM[2] * pM[8]), (pM[1] * pM[8]) - (pM[0] * pM[9]),
-            (pM[1] * pM[6]) - (pM[2] * pM[5]), (pM[2] * pM[4]) - (pM[0] * pM[6]), (pM[0] * pM[5]) - (pM[1] * pM[4])};
-        const double determinant = (pM[0] * cofactor[0]) + (pM[1] * cofactor[1]) + (pM[2] * cofactor[2]);
-        const bool mirrors = (determinant < 0.0);
-        const auto cornerOf = [&](uint32_t aVertex) {
-            Corner corner;
-            const double* pP = &positions[aVertex * 3U];
-            for (size_t row = 0U; row < 3U; ++row) {
-                corner.position[row] =
-                    static_cast<float>((pM[row] * pP[0]) + (pM[4U + row] * pP[1]) + (pM[8U + row] * pP[2]) + pM[12U + row]);
-            }
-            if (!normals.empty()) {
-                const double* pN = &normals[aVertex * 3U];
-                double turned[3];
-                for (size_t row = 0U; row < 3U; ++row) {
-                    turned[row] = (cofactor[row] * pN[0]) + (cofactor[3U + row] * pN[1]) + (cofactor[6U + row] * pN[2]);
-                }
-                const double length = std::sqrt((turned[0] * turned[0]) + (turned[1] * turned[1]) + (turned[2] * turned[2]));
-                const double sign = (determinant < 0.0) ? -1.0 : 1.0;
-                for (size_t row = 0U; row < 3U; ++row) {
-                    corner.normal[row] = (length > 0.0) ? static_cast<float>(sign * turned[row] / length) : 0.0f;
-                }
-                corner.hasNormal = true;
-            }
-            if (!colors.empty()) {
-                for (size_t channel = 0U; channel < 3U; ++channel) {
-                    corner.color[channel] = static_cast<float>(colors[(aVertex * colorComponents) + channel]);
-                }
-                corner.hasColor = true;
-            } else if (hasMaterialColor) {
-                for (size_t channel = 0U; channel < 3U; ++channel) {
-                    corner.color[channel] = static_cast<float>(materialColor[channel]);
-                }
-                corner.hasColor = true;
-            }
-            return corner;
-        };
-        const auto addTriangle = [&](uint32_t aA, uint32_t aB, uint32_t aC) {
-            if (mirrors) {
-                aoBuilder.addTriangle(cornerOf(aA), cornerOf(aC), cornerOf(aB));
-            } else {
-                aoBuilder.addTriangle(cornerOf(aA), cornerOf(aB), cornerOf(aC));
-            }
-        };
-        if (mode == kModeTriangles) {
-            for (size_t cornerIdx = 0U; (cornerIdx + 2U) < order.size(); cornerIdx += 3U) {
-                addTriangle(order[cornerIdx], order[cornerIdx + 1U], order[cornerIdx + 2U]);
-            }
-        } else if (mode == kModeTriangleStrip) {
-            for (size_t cornerIdx = 2U; cornerIdx < order.size(); ++cornerIdx) {
-                // every other triangle of a strip is turned back to keep the order of the first one
-                if ((cornerIdx % 2U) == 0U) {
-                    addTriangle(order[cornerIdx - 2U], order[cornerIdx - 1U], order[cornerIdx]);
-                } else {
-                    addTriangle(order[cornerIdx - 1U], order[cornerIdx - 2U], order[cornerIdx]);
-                }
-            }
-        } else {
-            for (size_t cornerIdx = 2U; cornerIdx < order.size(); ++cornerIdx) {
-                addTriangle(order[0], order[cornerIdx - 1U], order[cornerIdx]);
-            }
-        }
+        Models::finish(aoMesh, normals.empty());
         return true;
     }
 };
