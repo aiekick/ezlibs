@@ -27,7 +27,7 @@ bool TestEzWindowsMacros_ArgsAndSdfSurviveTheMacros() {
 #endif
     // ezArgs : an unlimited array option, bounded by the largest size_t
     ez::Args args("TestEzWindowsMacros");
-    args.addOptional("--values").arrayUnlimited().help("some values", "values");
+    args.addOptional("--values").delimiter(' ').arrayUnlimited().help("some values", "values");
     std::vector<std::string> argvStrings = {"TestEzWindowsMacros", "--values", "a", "b", "c"};
     std::vector<char*> argv;
     for (auto& arg : argvStrings) {
