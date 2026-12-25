@@ -55,6 +55,24 @@ SOFTWARE.
 namespace ez {
 namespace math {
 
+// The smallest and the largest values of a numeric type, safe from the macros min(a, b) and max(a, b) of windows.h.
+// In ezLibs, write ez::math::minOf<T>() / ez::math::maxOf<T>() rather than std::numeric_limits<T>::min() / max().
+//
+// windows.h defines these macros unless NOMINMAX is defined BEFORE it, and an app often includes windows.h before
+// ezLibs (ezLog.hpp includes it too) : the macro then eats "std::numeric_limits<T>::max()" and the build breaks.
+// The trick : a function-like macro expands only when its name is DIRECTLY followed by "(". In
+// "(std::numeric_limits<T>::max)()", max is followed by ")" : the macro is left alone, and the name in parentheses
+// is still the function, called by the "()" after it.
+template <typename T>
+constexpr T minOf() {
+    return (std::numeric_limits<T>::min)();
+}
+
+template <typename T>
+constexpr T maxOf() {
+    return (std::numeric_limits<T>::max)();
+}
+
 #ifndef M_PI
 #define M_PI 3.1415926535897932384626433832795
 #endif

@@ -1,4 +1,5 @@
 #include <TestEzMath.h>
+#include <TestEzMinMaxOf.h>
 #include <TestEzVec2.h>
 #include <TestEzVec3.h>
 #include <TestEzVec4.h>
@@ -47,6 +48,7 @@ bool TestMisc(const std::string& vTest) {
     IfTestCollectionExist(TestEzExpr);
     IfTestCollectionExist(TestEzBezier);
     IfTestCollectionExist(TestEzRect);
+    IfTestCollectionExist(TestEzMinMaxOf);
     return false;
 }
 

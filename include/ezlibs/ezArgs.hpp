@@ -50,6 +50,9 @@ private:
         friend class CommandArgument;
 
     protected:
+        // (max)() and not max() : the max macro of windows.h stays out
+        static constexpr size_t sizeTMaxOf = (std::numeric_limits<size_t>::max)();
+
         std::vector<std::string> m_base_args;
         std::set<std::string> m_full_args;
         char m_one_char_arg = 0;
@@ -64,7 +67,7 @@ private:
         std::string m_value;
         bool m_is_array = false;
         size_t m_array_min_count = 0;
-        size_t m_array_max_count = std::numeric_limits<size_t>::max();
+        size_t m_array_max_count = sizeTMaxOf;
         std::vector<std::string> m_array_values;
 
     public:
@@ -115,7 +118,7 @@ private:
         TRETURN_TYPE &arrayUnlimited() {
             m_is_array = true;
             m_array_min_count = 0;
-            m_array_max_count = std::numeric_limits<size_t>::max();
+            m_array_max_count = sizeTMaxOf;
             return *static_cast<TRETURN_TYPE *>(this);
         }
 
@@ -126,7 +129,7 @@ private:
             if (m_is_array) {
                 if (m_array_min_count == m_array_max_count) {
                     vSs << " " << vPrefix << " (x " << m_array_min_count << ") ";
-                } else if (m_array_max_count == std::numeric_limits<size_t>::max()) {
+                } else if (m_array_max_count == sizeTMaxOf) {
                     if (m_array_min_count > 0) {
                         vSs << " " << vPrefix << " (min " << m_array_min_count << ")";
                     } else {

@@ -18,6 +18,7 @@
 #include <TestEzTemplater.h>
 #include <TestEzExpected.h>
 #include <TestEzPlugin.h>
+#include <TestEzWindowsMacros.h>
 #ifdef TESTING_WIP
 #include <TestEzQrCode.h>
 #endif
@@ -49,6 +50,7 @@ bool TestMisc(const std::string& vTest) {
     else IfTestCollectionExist(TestEzTemplater);
     else IfTestCollectionExist(TestEzExpected);
     else IfTestCollectionExist(TestEzPlugin);
+    else IfTestCollectionExist(TestEzWindowsMacros);
 #ifdef TESTING_WIP
     else IfTestCollectionExist(TestEzQrCode);
 #endif
