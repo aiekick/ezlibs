@@ -110,6 +110,7 @@ AddTest("TestEzBinBuf_OutOfRange")
 
 AddTest("TestEzFileWatcher_start_stop")
 AddTest("TestEzFileWatcher_Dir")
+AddTest("TestEzFileWatcher_DirUnderTheAppByItsAbsolutePath")
 AddTest("TestEzFileWatcher_File_PATH")
 AddTest("TestEzFileWatcher_File_GLOB")
 AddTest("TestEzFileWatcher_File_REGEX")

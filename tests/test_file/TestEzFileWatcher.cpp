@@ -265,6 +265,33 @@ bool TestEzFileWatcher_Dir() {
     return true;
 }
 
+// a directory under the folder of the app, watched by its absolute path, is watched where it is
+bool TestEzFileWatcher_DirUnderTheAppByItsAbsolutePath() {
+    const std::string dir = pathJoin(ez::App().getAppPath(), "wd_under_app");
+    const std::string fileName = "made";
+    removeFile(pathJoin(dir, fileName));
+    removeDir(dir);
+    makeDir(dir);
+    std::atomic<bool> told{false};
+    ez::file::Watcher watcher;
+    watcher.setCallback([&](const std::set<ez::file::Watcher::PathResult>& vResults) {
+        if (!vResults.empty()) {
+            told = true;
+        }
+    });
+    CTEST_ASSERT(watcher.watchDirectory(dir) == true);
+    CTEST_ASSERT(watcher.start() == true);
+    writeFile(pathJoin(dir, fileName), "made");
+    for (uint32_t tries = 0; (tries < 300) && !told; ++tries) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    watcher.stop();
+    removeFile(pathJoin(dir, fileName));
+    removeDir(dir);
+    CTEST_ASSERT_MESSAGE(told, "a file made in a directory under the app is told");
+    return true;
+}
+
 bool TestEzFileWatcher_File_PATH() {
     /*using namespace ez;
 
@@ -392,6 +419,7 @@ bool TestEzFileWatcher_File_REGEX() {
 bool TestEzFileWatcher(const std::string& vTest) {
     IfTestExist(TestEzFileWatcher_start_stop);
     else IfTestExist(TestEzFileWatcher_Dir);
+    else IfTestExist(TestEzFileWatcher_DirUnderTheAppByItsAbsolutePath);
     else IfTestExist(TestEzFileWatcher_File_PATH);
     else IfTestExist(TestEzFileWatcher_File_GLOB);
     else IfTestExist(TestEzFileWatcher_File_REGEX);

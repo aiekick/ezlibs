@@ -659,12 +659,17 @@ private:
     }
 
     std::string m_getAppPath() { return ez::App().getAppPath(); }
+    // a path under the folder of the app made relative to it : only the app path at its start, with its separator ;
+    // any other path stays as it is
     std::string m_removeAppPath(const std::string &vPath) {
-        size_t pos = vPath.find(m_appPath);
-        if (pos != std::string::npos) {
-            return vPath.substr(pos + m_appPath.size());
+        if (m_appPath.empty() || (vPath.size() <= m_appPath.size()) || (vPath.compare(0, m_appPath.size(), m_appPath) != 0)) {
+            return vPath;
         }
-        return vPath;
+        const char separator = vPath[m_appPath.size()];
+        if ((separator != '/') && (separator != '\\')) {
+            return vPath;
+        }
+        return vPath.substr(m_appPath.size() + 1u);
     }
 
 public:
