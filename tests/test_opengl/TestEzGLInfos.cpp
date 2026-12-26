@@ -24,6 +24,14 @@ bool TestEzGL_Infos_ComputeRule() {
     core.majorGLVersion = 5;
     core.minorGLVersion = 0;
     CTEST_ASSERT(core.hasCompute());
+    // what opens a compute shader : #version 430 from 4.3, the version and its two extensions out of a 3.x, nothing without
+    CTEST_ASSERT(core.getComputeHeader() == "#version 430 core");
+    CTEST_ASSERT(infos.getComputeHeader() ==
+                 "#version 330 core\n#extension GL_ARB_compute_shader : require\n#extension GL_ARB_shader_storage_buffer_object : require");
+    ez::gl::Infos none;
+    none.majorGLVersion = 3;
+    none.minorGLVersion = 3;
+    CTEST_ASSERT(none.getComputeHeader().empty());
     return true;
 }
 

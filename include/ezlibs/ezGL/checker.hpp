@@ -142,6 +142,20 @@ struct Infos {
         const bool core43 = (majorGLVersion > 4) || ((majorGLVersion == 4) && (minorGLVersion >= 3));
         return core43 || (hasExtension("GL_ARB_compute_shader") && hasExtension("GL_ARB_shader_storage_buffer_object"));
     }
+    // what opens a compute shader of this context : #version 430 in 4.3 or more, else its own version and the two
+    // extensions of the compute ; empty without the compute
+    std::string getComputeHeader() const {
+        if (!hasCompute()) {
+            return std::string();
+        }
+        const bool core43 = (majorGLVersion > 4) || ((majorGLVersion == 4) && (minorGLVersion >= 3));
+        if (core43) {
+            return "#version 430 core";
+        }
+        return "#version " + std::to_string(majorGLVersion) + std::to_string(minorGLVersion) + "0 core\n"
+               "#extension GL_ARB_compute_shader : require\n"
+               "#extension GL_ARB_shader_storage_buffer_object : require";
+    }
     std::string getString(GLenum vGLenum) {
         const char* s = (const char*)glGetString(vGLenum);
         if (s)
