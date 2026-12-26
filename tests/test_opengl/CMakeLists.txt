@@ -235,6 +235,8 @@ AddTest("TestEzGL_ProcMesh_AccessorsReturnSemanticallyCorrectIds")
 #### TEXTURE ##############################################
 ##########################################################
 
+AddTest("TestEzGL_Infos_ComputeRule")
+AddTest("TestEzGL_Infos_Fill")
 AddTest("TestEzGL_Texture_CreateEmpty")
 AddTest("TestEzGL_Texture_CreateEmpty_WithMipmap")
 AddTest("TestEzGL_Texture_CreateFromBuffer_RGBA")

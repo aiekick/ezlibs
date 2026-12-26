@@ -132,6 +132,16 @@ struct Infos {
     int maxExtentionCount = 0;
     std::map<std::string, int> extentions;
 
+    // true when the context offers that extension (its list read by fill)
+    bool hasExtension(const std::string& vName) const {
+        return (extentions.find(vName) != extentions.end());
+    }
+    // true when the context runs compute shaders and their storage buffers : in 4.3 or more, or by
+    // GL_ARB_compute_shader and GL_ARB_shader_storage_buffer_object (a 3.x may offer them out of its core)
+    bool hasCompute() const {
+        const bool core43 = (majorGLVersion > 4) || ((majorGLVersion == 4) && (minorGLVersion >= 3));
+        return core43 || (hasExtension("GL_ARB_compute_shader") && hasExtension("GL_ARB_shader_storage_buffer_object"));
+    }
     std::string getString(GLenum vGLenum) {
         const char* s = (const char*)glGetString(vGLenum);
         if (s)
@@ -252,6 +262,11 @@ struct Infos {
         for (int i = 0; i < maxExtentionCount; i++) {
             auto str = glGetStringi(GL_EXTENSIONS, i);
             extentions[std::string((char*)str)] = i;
+        }
+
+        // a limit the context does not know stays 0 and leaves no error for the next check to blame on another call.
+        // gl records each kind of error once, and a lost context answers forever : the drain is bounded
+        for (int drained = 0; (drained < 16) && (glGetError() != GL_NO_ERROR); ++drained) {
         }
     }
 #ifdef IMGUI_INCLUDE
