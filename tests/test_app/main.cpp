@@ -1,6 +1,7 @@
 #include <TestEzApp.h>
 #include <TestEzArgs.h>
 #include <TestEzBuildInc.h>
+#include <TestEzDesktop.h>
 
 #include <ezlibs/ezLog.hpp>
 
@@ -16,6 +17,7 @@ bool TestApp(const std::string& vTest) {
     IfTestCollectionExist(TestEzApp);
     else IfTestCollectionExist(TestEzArgs);
     else IfTestCollectionExist(TestEzBuildInc);
+    else IfTestCollectionExist(TestEzDesktop);
     return true;
 }
 

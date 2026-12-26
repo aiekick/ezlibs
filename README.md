@@ -38,6 +38,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezCron](doc/ezCron.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|Crontab parsing and time execution|
 |[ezCsv](doc/ezCsv.md)|:construction:|:no_entry:|:construction:|Csv manipulation|
 |[ezCTest](doc/ezCTest.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezCTest|
+|[ezDesktop](doc/ezDesktop.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|The launcher and the icon of an app on a freedesktop desktop (linux), put in the folder of the user|
 |[ezDate](doc/ezDate.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezDate|
 |[ezEmbed](doc/ezEmbed.md)|:construction:|:no_entry:|:construction:|ezEmbed|
 |[ezExpr](doc/ezExpr.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|Math expression parsing and computing|
