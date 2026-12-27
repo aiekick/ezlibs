@@ -344,6 +344,8 @@ AddTest("TestEzHwm_SampleAfterUnitIsSafe")
 AddTest("TestEzHwm_NvmlTakesTheBusiestSampleOfTheProcess")
 AddTest("TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded")
 AddTest("TestEzHwm_TheGpuMeasureStandsThroughNvml")
+AddTest("TestEzHwm_ADrmEngineLineGivesItsBusyTime")
+AddTest("TestEzHwm_AGpuOpenedAfterTheStartIsMeasured")
 
 ##########################################################
 ##### TESTS EzExpected ###################################

@@ -5,6 +5,13 @@
 #include <chrono>
 #include <cmath>
 #include <vector>
+#include <fstream>
+#include <string>
+
+#if defined(__linux__)
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -118,7 +125,7 @@ bool TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded() {
 bool TestEzHwm_TheGpuMeasureStandsThroughNvml() {
 #if defined(__linux__)
     ez::hwm::detail::NvmlApi probe;
-    if (!probe.load(ez::hwm::detail::kNvmlLibraryName)) {
+    if (!probe.load(ez::hwm::Sampler::getDefaultNvmlLibraryName())) {
         return true;
     }
     double percent = -1.0;
@@ -134,6 +141,68 @@ bool TestEzHwm_TheGpuMeasureStandsThroughNvml() {
     return true;
 }
 
+// a line of the fdinfo of a drm file : an engine and its busy time ; its capacity, or another line, is none
+bool TestEzHwm_ADrmEngineLineGivesItsBusyTime() {
+#if defined(__linux__)
+    std::string name;
+    uint64_t busy = 0u;
+    CTEST_ASSERT(ez::hwm::detail::readDrmEngineLine("drm-engine-render:\t1234 ns", name, busy) && (name == "render") && (busy == 1234u));
+    CTEST_ASSERT(ez::hwm::detail::readDrmEngineLine("drm-engine-video-enhance:\t0 ns", name, busy) && (name == "video-enhance") && (busy == 0u));
+    name = "kept";
+    CTEST_ASSERT(!ez::hwm::detail::readDrmEngineLine("drm-engine-capacity-video:\t2", name, busy) && (name == "kept"));
+    CTEST_ASSERT(!ez::hwm::detail::readDrmEngineLine("drm-client-id:\t2754", name, busy));
+    CTEST_ASSERT(!ez::hwm::detail::readDrmEngineLine("drm-engine-render 1234 ns", name, busy));
+    CTEST_ASSERT(!ez::hwm::detail::readDrmEngineLine("", name, busy));
+#endif
+    return true;
+}
+
+// a sampler started before any gpu is opened (and without nvml) cannot measure it ; the gpu opened after, the next
+// sample finds it. a machine with no drm render node giving engine counters has nothing to check here
+bool TestEzHwm_AGpuOpenedAfterTheStartIsMeasured() {
+#if defined(__linux__)
+    auto sampler = ez::hwm::Sampler::create(std::string());
+    CTEST_ASSERT(sampler != nullptr);
+    if (sampler->isGpuMeasureAvailable()) {
+        return true;  // a gpu already opened by this process : no start without one to check
+    }
+    sampler->setMinSampleIntervalMs(0u);
+    int32_t openedFd = -1;
+    for (int32_t node = 128; (node < 192) && (openedFd < 0); ++node) {
+        const std::string path = "/dev/dri/renderD" + std::to_string(node);
+        const int32_t fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
+        if (fd < 0) {
+            continue;
+        }
+        std::ifstream info("/proc/self/fdinfo/" + std::to_string(fd));
+        std::string line;
+        std::string name;
+        uint64_t busy = 0u;
+        bool engines = false;
+        while (std::getline(info, line)) {
+            engines = engines || ez::hwm::detail::readDrmEngineLine(line, name, busy);
+        }
+        if (engines) {
+            openedFd = fd;
+        } else {
+            close(fd);
+        }
+    }
+    if (openedFd < 0) {
+        return true;
+    }
+    burnCpu(20);
+    sampler->sample();
+    const bool found = sampler->isGpuMeasureAvailable();
+    burnCpu(20);
+    sampler->sample();
+    const bool inRange = (sampler->getGpuUsagePercent() >= 0.0) && (sampler->getGpuUsagePercent() <= 100.0);
+    close(openedFd);
+    CTEST_ASSERT(found && inRange);
+#endif
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -145,5 +214,7 @@ bool TestEzHwm(const std::string& vTest) {
     else IfTestExist(TestEzHwm_NvmlTakesTheBusiestSampleOfTheProcess);
     else IfTestExist(TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded);
     else IfTestExist(TestEzHwm_TheGpuMeasureStandsThroughNvml);
+    else IfTestExist(TestEzHwm_ADrmEngineLineGivesItsBusyTime);
+    else IfTestExist(TestEzHwm_AGpuOpenedAfterTheStartIsMeasured);
     return false;
 }

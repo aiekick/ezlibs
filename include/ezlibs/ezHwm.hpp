@@ -29,6 +29,7 @@ SOFTWARE.
 #include <cstdint>
 #include <memory>
 #include <chrono>
+#include <string>
 
 #if defined(_WIN32)
     #ifndef WIN32_LEAN_AND_MEAN
@@ -63,7 +64,13 @@ public:
     typedef std::shared_ptr<Sampler> SamplerPtr;
     typedef std::weak_ptr<Sampler> SamplerWeak;
 public:
+    // a sampler started, nvml its gpu measure on linux when the drm engine counters give none
     static SamplerPtr create();
+    // the same, nvml read from that library ; empty : no nvml (the drm engine counters alone on linux). the other
+    // platforms do not use nvml
+    static SamplerPtr create(const std::string& a_nvml_library_name);
+    // the library nvml is read from by default, the one the nvidia driver ships
+    static const char* getDefaultNvmlLibraryName();
 private:
     std::unique_ptr<PlatformState> m_platformState{};
     std::chrono::steady_clock::time_point m_lastSampleTime{};
@@ -72,6 +79,7 @@ private:
     uint32_t m_minSampleIntervalMs{500}; // 0 = recompute on every sample() call
     bool m_gpuMeasureAvailable{};
     bool m_initialized{};
+    std::string m_nvmlLibraryName{};  // empty : no nvml
 public:
     bool init();
     void unit();
@@ -86,6 +94,9 @@ protected:
 private:
     bool refreshCpuUsage(double a_elapsed_seconds, double& ao_cpu_usage_percent);
     bool refreshGpuUsage(double a_elapsed_seconds, double& ao_gpu_usage_percent);
+    // whether the gpu use of the process can be measured now : at the start (a_at_start), and again at each sample
+    // while it cannot (a gpu opened after the start is measured once it is used). nvml is tried at the start only
+    bool detectGpuMeasure(bool a_at_start);
 };
 
 namespace detail {
@@ -157,10 +168,15 @@ inline bool Sampler::init() {
     if (GetProcessTimes(GetCurrentProcess(), &creationFileTime, &exitFileTime, &kernelFileTime, &userFileTime) != 0) {
         m_platformState->previousCpuTime100Nanoseconds = detail::fileTimeToUint64(kernelFileTime) + detail::fileTimeToUint64(userFileTime);
     }
-    m_gpuMeasureAvailable = detail::initGpuCounter(*m_platformState);
+    m_gpuMeasureAvailable = detectGpuMeasure(true);
     m_lastSampleTime = std::chrono::steady_clock::now();
     m_initialized = true;
     return true;
+}
+
+inline bool Sampler::detectGpuMeasure(bool /*a_at_start*/) {
+    // a failed counter left nothing open : it is made again
+    return detail::initGpuCounter(*m_platformState);
 }
 
 inline bool Sampler::refreshCpuUsage(double a_elapsed_seconds, double& ao_cpu_usage_percent) {
@@ -234,7 +250,6 @@ struct NvmlProcessUtilizationSample {
 const NvmlReturn kNvmlSuccess{0};
 const NvmlReturn kNvmlErrorNotFound{6};
 const NvmlReturn kNvmlErrorInsufficientSize{7};
-const char* const kNvmlLibraryName{"libnvidia-ml.so.1"};
 
 // the use of a gpu by a process in the samples of that gpu : its busiest sample, 0 when none is its
 inline double nvmlProcessPercentOf(const std::vector<NvmlProcessUtilizationSample>& a_samples, unsigned int a_pid) {
@@ -373,6 +388,27 @@ namespace detail {
 const std::string kFdInfoDirectoryPath{"/proc/self/fdinfo"};
 const std::string kDrmClientIdPrefix{"drm-client-id:"};
 const std::string kDrmEnginePrefix{"drm-engine-"};
+const std::string kDrmEngineCapacityPrefix{"capacity-"};
+
+// a line of the fdinfo of a drm file that says how long an engine was busy : "drm-engine-render: 1234 ns" gives
+// render and 1234 ; any other line gives nothing, drm-engine-capacity-<engine> too (how many engines of a kind there
+// are, no busy time)
+inline bool readDrmEngineLine(const std::string& a_line, std::string& ao_engine_name, uint64_t& ao_busy_nanoseconds) {
+    if (a_line.compare(0, kDrmEnginePrefix.size(), kDrmEnginePrefix) != 0) {
+        return false;
+    }
+    const auto colonPosition = a_line.find(':');
+    if (colonPosition == std::string::npos) {
+        return false;
+    }
+    const std::string engineName = a_line.substr(kDrmEnginePrefix.size(), colonPosition - kDrmEnginePrefix.size());
+    if (engineName.empty() || (engineName.compare(0, kDrmEngineCapacityPrefix.size(), kDrmEngineCapacityPrefix) == 0)) {
+        return false;
+    }
+    ao_engine_name = engineName;
+    ao_busy_nanoseconds = std::strtoull(a_line.c_str() + colonPosition + 1, nullptr, 10);
+    return true;
+}
 
 inline bool readProcessEngineBusyTotals(std::map<std::string, uint64_t>& ao_engine_busy_nanoseconds) {
     ao_engine_busy_nanoseconds.clear();
@@ -399,14 +435,12 @@ inline bool readProcessEngineBusyTotals(std::map<std::string, uint64_t>& ao_engi
             if (currentLine.compare(0, kDrmClientIdPrefix.size(), kDrmClientIdPrefix) == 0) {
                 clientId = std::strtoull(currentLine.c_str() + kDrmClientIdPrefix.size(), nullptr, 10);
                 clientIdFound = true;
-            } else if (currentLine.compare(0, kDrmEnginePrefix.size(), kDrmEnginePrefix) == 0) {
-                const auto colonPosition = currentLine.find(':');
-                if (colonPosition == std::string::npos) {
-                    continue;
+            } else {
+                std::string engineName{};
+                uint64_t busyNanoseconds{};
+                if (readDrmEngineLine(currentLine, engineName, busyNanoseconds)) {
+                    engineBusyForThisFd[engineName] = busyNanoseconds;
                 }
-                const std::string engineName = currentLine.substr(kDrmEnginePrefix.size(), colonPosition - kDrmEnginePrefix.size());
-                const uint64_t busyNanoseconds = std::strtoull(currentLine.c_str() + colonPosition + 1, nullptr, 10);
-                engineBusyForThisFd[engineName] = busyNanoseconds;
             }
         }
         if (clientIdFound && !engineBusyForThisFd.empty()) {
@@ -437,15 +471,22 @@ inline bool Sampler::init() {
             static_cast<uint64_t>(usageSnapshot.ru_utime.tv_sec) * 1000000ull + static_cast<uint64_t>(usageSnapshot.ru_utime.tv_usec) +
             static_cast<uint64_t>(usageSnapshot.ru_stime.tv_sec) * 1000000ull + static_cast<uint64_t>(usageSnapshot.ru_stime.tv_usec);
     }
-    m_gpuMeasureAvailable = detail::readProcessEngineBusyTotals(m_platformState->previousEngineBusyNanoseconds);
-    // no drm engine counter (the nvidia driver gives none) : nvml, when the driver ships it
-    if (!m_gpuMeasureAvailable) {
-        m_platformState->useNvml = m_platformState->nvml.load(detail::kNvmlLibraryName);
-        m_gpuMeasureAvailable = m_platformState->useNvml;
-    }
+    m_gpuMeasureAvailable = detectGpuMeasure(true);
     m_lastSampleTime = std::chrono::steady_clock::now();
     m_initialized = true;
     return true;
+}
+
+inline bool Sampler::detectGpuMeasure(bool a_at_start) {
+    if (detail::readProcessEngineBusyTotals(m_platformState->previousEngineBusyNanoseconds)) {
+        return true;
+    }
+    // no drm engine counter (the nvidia driver gives none) : nvml, when the driver ships it ; tried once, a library
+    // that is not there is not looked for at each sample
+    if (a_at_start && (!m_nvmlLibraryName.empty())) {
+        m_platformState->useNvml = m_platformState->nvml.load(m_nvmlLibraryName.c_str());
+    }
+    return m_platformState->useNvml;
 }
 
 inline bool Sampler::refreshCpuUsage(double a_elapsed_seconds, double& ao_cpu_usage_percent) {
@@ -528,13 +569,26 @@ inline bool Sampler::refreshGpuUsage(double /*a_elapsed_seconds*/, double& /*ao_
     return false;
 }
 
+inline bool Sampler::detectGpuMeasure(bool /*a_at_start*/) {
+    return false;
+}
+
 #endif
 
 // platform-independent members, defined after PlatformState is a complete type
 // so the unique_ptr destructor (via unit()) and create() see the full definition
 
+inline const char* Sampler::getDefaultNvmlLibraryName() {
+    return "libnvidia-ml.so.1";
+}
+
 inline Sampler::SamplerPtr Sampler::create() {
+    return create(getDefaultNvmlLibraryName());
+}
+
+inline Sampler::SamplerPtr Sampler::create(const std::string& a_nvml_library_name) {
     auto pRet = SamplerPtr(new Sampler());
+    pRet->m_nvmlLibraryName = a_nvml_library_name;
     if (!pRet->init()) {
         pRet.reset();
     }
@@ -573,7 +627,10 @@ inline void Sampler::sample() {
     if (refreshCpuUsage(elapsedSeconds, cpuUsagePercent)) {
         m_lastCpuUsagePercent = cpuUsagePercent;
     }
-    if (m_gpuMeasureAvailable) {
+    // not measurable at the start (no gpu opened yet) : looked for again ; found, it is measured from the next sample
+    if (!m_gpuMeasureAvailable) {
+        m_gpuMeasureAvailable = detectGpuMeasure(false);
+    } else {
         double gpuUsagePercent{};
         if (refreshGpuUsage(elapsedSeconds, gpuUsagePercent)) {
             m_lastGpuUsagePercent = gpuUsagePercent;
