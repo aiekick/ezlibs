@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -77,6 +78,62 @@ bool TestEzHwm_SampleAfterUnitIsSafe() {
     return true;
 }
 
+// the use of a gpu by a process in the samples nvml gives : its busiest sample, the others ignored, 0 when none is its
+bool TestEzHwm_NvmlTakesTheBusiestSampleOfTheProcess() {
+#if defined(__linux__)
+    typedef ez::hwm::detail::NvmlProcessUtilizationSample Sample;
+    std::vector<Sample> samples(4);
+    samples[0].pid = 12u;
+    samples[0].smUtil = 30u;
+    samples[1].pid = 99u;
+    samples[1].smUtil = 80u;
+    samples[2].pid = 12u;
+    samples[2].smUtil = 45u;
+    samples[3].pid = 12u;
+    samples[3].smUtil = 10u;
+    CTEST_ASSERT(ez::hwm::detail::nvmlProcessPercentOf(samples, 12u) == 45.0);
+    CTEST_ASSERT(ez::hwm::detail::nvmlProcessPercentOf(samples, 99u) == 80.0);
+    CTEST_ASSERT(ez::hwm::detail::nvmlProcessPercentOf(samples, 7u) == 0.0);
+    CTEST_ASSERT(ez::hwm::detail::nvmlProcessPercentOf(std::vector<Sample>(), 12u) == 0.0);
+#endif
+    return true;
+}
+
+// a library that is not there is no nvml : nothing loaded, nothing read
+bool TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded() {
+#if defined(__linux__)
+    ez::hwm::detail::NvmlApi api;
+    CTEST_ASSERT(!api.load("libezlibs_no_such_nvml.so.1"));
+    CTEST_ASSERT(!api.isLoaded());
+    double percent = -1.0;
+    CTEST_ASSERT(!api.readProcessPercent(1u, percent));
+    CTEST_ASSERT(percent == -1.0);
+#endif
+    return true;
+}
+
+// on a machine whose nvidia driver ships nvml, the gpu measure stands though the drm engine counters give nothing
+// (the nvidia driver gives none) : the sampler says it is available, and reads a percent within its range. a machine
+// without nvml has nothing to check here
+bool TestEzHwm_TheGpuMeasureStandsThroughNvml() {
+#if defined(__linux__)
+    ez::hwm::detail::NvmlApi probe;
+    if (!probe.load(ez::hwm::detail::kNvmlLibraryName)) {
+        return true;
+    }
+    double percent = -1.0;
+    CTEST_ASSERT(probe.readProcessPercent(static_cast<unsigned int>(getpid()), percent) && (percent >= 0.0));
+    probe.unload();
+    auto sampler = ez::hwm::Sampler::create();
+    CTEST_ASSERT((sampler != nullptr) && sampler->isGpuMeasureAvailable());
+    sampler->setMinSampleIntervalMs(0u);
+    burnCpu(50);
+    sampler->sample();
+    CTEST_ASSERT((sampler->getGpuUsagePercent() >= 0.0) && (sampler->getGpuUsagePercent() <= 100.0));
+#endif
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
@@ -85,5 +142,8 @@ bool TestEzHwm(const std::string& vTest) {
     IfTestExist(TestEzHwm_CreateReturnsInitializedSampler);
     else IfTestExist(TestEzHwm_PercentsStayInRange);
     else IfTestExist(TestEzHwm_SampleAfterUnitIsSafe);
+    else IfTestExist(TestEzHwm_NvmlTakesTheBusiestSampleOfTheProcess);
+    else IfTestExist(TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded);
+    else IfTestExist(TestEzHwm_TheGpuMeasureStandsThroughNvml);
     return false;
 }

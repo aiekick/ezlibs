@@ -341,6 +341,9 @@ AddTest("TestEzTemplater_Exception_StrayClosingTag")
 AddTest("TestEzHwm_CreateReturnsInitializedSampler")
 AddTest("TestEzHwm_PercentsStayInRange")
 AddTest("TestEzHwm_SampleAfterUnitIsSafe")
+AddTest("TestEzHwm_NvmlTakesTheBusiestSampleOfTheProcess")
+AddTest("TestEzHwm_NvmlFromAMissingLibraryIsNotLoaded")
+AddTest("TestEzHwm_TheGpuMeasureStandsThroughNvml")
 
 ##########################################################
 ##### TESTS EzExpected ###################################

@@ -47,6 +47,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezFile](doc/ezFile.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|File Manipulation|
 |[ezFmt](doc/ezFmt.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezFmt|
 |[ezGraph](doc/ezGraph.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Internal Node Graph System|
+|[ezHwm](doc/ezHwm.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|The cpu and gpu use of the process : pdh on windows, the drm engine counters on linux, else nvml (the nvidia driver)|
 |[ezImGui](doc/ezImGui.md)|:construction:|:no_entry:|:construction:|ezImGui|
 |[ezIni](doc/ezIni.md)|:construction:|:no_entry:|:construction:|Ini File Reader/Writer|
 |[ezJson](doc/ezJson.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|JSON value : any valid text read (a file too), written compact, the key order kept, members read with a default ; no exception|

@@ -43,9 +43,11 @@ SOFTWARE.
     #include <sys/resource.h>
     #include <unistd.h>
     #include <dirent.h>
+    #include <dlfcn.h>  // dlopen / dlsym : nvml, loaded only when the nvidia driver ships it
     #include <fstream>
     #include <string>
     #include <map>
+    #include <vector>
     #include <cstdlib>
 #endif
 
@@ -214,10 +216,156 @@ inline bool Sampler::refreshGpuUsage(double a_elapsed_seconds, double& ao_gpu_us
 
 #elif defined(__linux__)
 
+namespace detail {
+
+// nvml, the library the nvidia driver ships : the nvidia driver gives no drm engine counter to the fdinfo of a
+// process, nvml gives the use of each gpu by each process. its few types are declared here, never included : nvml is
+// loaded at run time, only when it is there, and nothing is needed to build
+typedef int NvmlReturn;
+typedef void* NvmlDevice;
+struct NvmlProcessUtilizationSample {
+    unsigned int pid;
+    unsigned long long timeStamp;
+    unsigned int smUtil;
+    unsigned int memUtil;
+    unsigned int encUtil;
+    unsigned int decUtil;
+};
+const NvmlReturn kNvmlSuccess{0};
+const NvmlReturn kNvmlErrorNotFound{6};
+const NvmlReturn kNvmlErrorInsufficientSize{7};
+const char* const kNvmlLibraryName{"libnvidia-ml.so.1"};
+
+// the use of a gpu by a process in the samples of that gpu : its busiest sample, 0 when none is its
+inline double nvmlProcessPercentOf(const std::vector<NvmlProcessUtilizationSample>& a_samples, unsigned int a_pid) {
+    double res{};
+    for (const auto& sample : a_samples) {
+        if ((sample.pid == a_pid) && (static_cast<double>(sample.smUtil) > res)) {
+            res = static_cast<double>(sample.smUtil);
+        }
+    }
+    return res;
+}
+
+// nvml loaded, started, its gpus found : what reads the use of the gpus by a process
+class NvmlApi {
+private:
+    typedef NvmlReturn (*InitFn)();
+    typedef NvmlReturn (*ShutdownFn)();
+    typedef NvmlReturn (*DeviceGetCountFn)(unsigned int*);
+    typedef NvmlReturn (*DeviceGetHandleByIndexFn)(unsigned int, NvmlDevice*);
+    typedef NvmlReturn (*DeviceGetProcessUtilizationFn)(NvmlDevice, NvmlProcessUtilizationSample*, unsigned int*, unsigned long long);
+    void* m_library{nullptr};
+    ShutdownFn m_shutdown{nullptr};
+    DeviceGetProcessUtilizationFn m_getProcessUtilization{nullptr};
+    std::vector<NvmlDevice> m_devices{};
+    std::vector<unsigned long long> m_lastSeenTimeStamps{};  // by gpu, the last sample read : the next read starts after it
+
+public:
+    NvmlApi() = default;
+    NvmlApi(const NvmlApi&) = delete;
+    NvmlApi& operator=(const NvmlApi&) = delete;
+    ~NvmlApi() {
+        unload();
+    }
+    // loaded from that library, started, its gpus found : false, and nothing kept, when one of them fails
+    bool load(const char* a_library_name) {
+        unload();
+        m_library = dlopen(a_library_name, RTLD_NOW | RTLD_LOCAL);
+        if (m_library == nullptr) {
+            return false;
+        }
+        const auto init = reinterpret_cast<InitFn>(dlsym(m_library, "nvmlInit_v2"));
+        m_shutdown = reinterpret_cast<ShutdownFn>(dlsym(m_library, "nvmlShutdown"));
+        const auto getCount = reinterpret_cast<DeviceGetCountFn>(dlsym(m_library, "nvmlDeviceGetCount_v2"));
+        const auto getHandle = reinterpret_cast<DeviceGetHandleByIndexFn>(dlsym(m_library, "nvmlDeviceGetHandleByIndex_v2"));
+        m_getProcessUtilization = reinterpret_cast<DeviceGetProcessUtilizationFn>(dlsym(m_library, "nvmlDeviceGetProcessUtilization"));
+        if ((init == nullptr) || (m_shutdown == nullptr) || (getCount == nullptr) || (getHandle == nullptr) || (m_getProcessUtilization == nullptr)) {
+            unload();
+            return false;
+        }
+        if (init() != kNvmlSuccess) {
+            m_shutdown = nullptr;  // never started : nothing to shut down
+            unload();
+            return false;
+        }
+        unsigned int deviceCount{};
+        if (getCount(&deviceCount) == kNvmlSuccess) {
+            for (unsigned int deviceIndex = 0; deviceIndex < deviceCount; ++deviceIndex) {
+                NvmlDevice device{nullptr};
+                if ((getHandle(deviceIndex, &device) == kNvmlSuccess) && (device != nullptr)) {
+                    m_devices.push_back(device);
+                }
+            }
+        }
+        if (m_devices.empty()) {
+            unload();
+            return false;
+        }
+        m_lastSeenTimeStamps.assign(m_devices.size(), 0ull);
+        return true;
+    }
+    void unload() {
+        if (m_shutdown != nullptr) {
+            m_shutdown();
+        }
+        if (m_library != nullptr) {
+            dlclose(m_library);
+        }
+        m_library = nullptr;
+        m_shutdown = nullptr;
+        m_getProcessUtilization = nullptr;
+        m_devices.clear();
+        m_lastSeenTimeStamps.clear();
+    }
+    bool isLoaded() const {
+        return m_library != nullptr;
+    }
+    // the use of the gpus by that process since the last read, in percent : the busiest sample of each gpu, summed
+    // over the gpus. a gpu with no new sample counts 0 ; false when nvml is not loaded or refuses a read
+    bool readProcessPercent(unsigned int a_pid, double& ao_percent) {
+        if (!isLoaded()) {
+            return false;
+        }
+        double summedPercent{};
+        for (size_t deviceIndex = 0; deviceIndex < m_devices.size(); ++deviceIndex) {
+            unsigned int sampleCount{};
+            auto result = m_getProcessUtilization(m_devices[deviceIndex], nullptr, &sampleCount, m_lastSeenTimeStamps[deviceIndex]);
+            if ((result == kNvmlErrorNotFound) || ((result == kNvmlSuccess) && (sampleCount == 0u))) {
+                continue;  // nothing ran there since the last read
+            }
+            if ((result != kNvmlErrorInsufficientSize) && (result != kNvmlSuccess)) {
+                return false;
+            }
+            std::vector<NvmlProcessUtilizationSample> samples(sampleCount);
+            result = m_getProcessUtilization(m_devices[deviceIndex], samples.data(), &sampleCount, m_lastSeenTimeStamps[deviceIndex]);
+            if (result == kNvmlErrorNotFound) {
+                continue;
+            }
+            if (result != kNvmlSuccess) {
+                return false;
+            }
+            samples.resize(sampleCount);
+            for (const auto& sample : samples) {
+                if (sample.timeStamp > m_lastSeenTimeStamps[deviceIndex]) {
+                    m_lastSeenTimeStamps[deviceIndex] = sample.timeStamp;
+                }
+            }
+            summedPercent += nvmlProcessPercentOf(samples, a_pid);
+        }
+        ao_percent = summedPercent;
+        return true;
+    }
+};
+
+}  // namespace detail
+
 struct PlatformState {
     uint64_t previousCpuTimeMicroseconds{};
     std::map<std::string, uint64_t> previousEngineBusyNanoseconds{};
     long processorCount{1};
+    detail::NvmlApi nvml{};   // the gpu measure when the drm engine counters give none (the nvidia driver)
+    bool useNvml{false};
 };
 
 namespace detail {
@@ -290,6 +438,11 @@ inline bool Sampler::init() {
             static_cast<uint64_t>(usageSnapshot.ru_stime.tv_sec) * 1000000ull + static_cast<uint64_t>(usageSnapshot.ru_stime.tv_usec);
     }
     m_gpuMeasureAvailable = detail::readProcessEngineBusyTotals(m_platformState->previousEngineBusyNanoseconds);
+    // no drm engine counter (the nvidia driver gives none) : nvml, when the driver ships it
+    if (!m_gpuMeasureAvailable) {
+        m_platformState->useNvml = m_platformState->nvml.load(detail::kNvmlLibraryName);
+        m_gpuMeasureAvailable = m_platformState->useNvml;
+    }
     m_lastSampleTime = std::chrono::steady_clock::now();
     m_initialized = true;
     return true;
@@ -315,6 +468,14 @@ inline bool Sampler::refreshCpuUsage(double a_elapsed_seconds, double& ao_cpu_us
 }
 
 inline bool Sampler::refreshGpuUsage(double a_elapsed_seconds, double& ao_gpu_usage_percent) {
+    if (m_platformState->useNvml) {
+        double nvmlPercent{};
+        if (!m_platformState->nvml.readProcessPercent(static_cast<unsigned int>(getpid()), nvmlPercent)) {
+            return false;
+        }
+        ao_gpu_usage_percent = detail::clampPercent(nvmlPercent);
+        return true;
+    }
     std::map<std::string, uint64_t> currentEngineBusyNanoseconds{};
     if (!detail::readProcessEngineBusyTotals(currentEngineBusyNanoseconds)) {
         return false;
