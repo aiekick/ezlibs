@@ -37,6 +37,7 @@ file(GLOB EZ_LIBS_SOURCE
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezHwm.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezExpected.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezPlugin.hpp
+	${EZ_LIBS_INCLUDE_DIR}/ezlibs/ezProcess.hpp
 	${EZ_LIBS_INCLUDE_DIR}/ezlibs/wip/derived/ezQrCode.hpp)
 source_group(TREE ${EZ_LIBS_INCLUDE_DIR}/ezlibs PREFIX Libs FILES ${EZ_LIBS_SOURCE})
 
@@ -382,3 +383,19 @@ AddTest("TestEzPlugin_UnitTwiceIsSafe")
 AddTest("TestEzPlugin_LoadsAPlugin")
 AddTest("TestEzPlugin_SecondInitUnitsTheFirst")
 AddTest("TestEzPlugin_RelativePathLoads")
+
+##########################################################
+##### TESTS EzProcess ####################################
+##########################################################
+
+if(UNIX)
+	AddTest("TestEzProcess_ItAnswersEachLine")
+	AddTest("TestEzProcess_ALineComesWhole")
+	AddTest("TestEzProcess_NothingIsInterpreted")
+	AddTest("TestEzProcess_ItsEndIsKnown")
+	AddTest("TestEzProcess_TheProgramGetsSigpipeBack")
+	AddTest("TestEzProcess_AnEndlessLineIsItsEnd")
+	AddTest("TestEzProcess_AProgramThatIsNotThere")
+else()
+	AddTest("TestEzProcess_ElsewhereItIsSaid")
+endif()

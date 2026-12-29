@@ -65,6 +65,7 @@ Some libs are in inter dependencies, so you may need to include the EzLibs dir i
 |[ezOS](doc/ezOS.md)|:construction:|:no_entry:|:construction:|ezOS|
 |[ezPlane](doc/ezPlane.md)|:construction:|:no_entry:|:construction:|3D Plane Manipulation|
 |[ezPlugin](doc/ezPlugin.md)|:construction:|:no_entry:|:construction:|ezPlugin|
+|[ezProcess](doc/ezProcess.md)|:heavy_check_mark:|:heavy_check_mark:|:heavy_check_mark:|A program started with its input and its output in our hands, talked to line by line, without waiting (unix)|
 |[ezQuadTree](doc/ezQuadTree.md)|:construction:|:no_entry:|:construction:|ezQuadTree|
 |[ezQuat](doc/ezQuat.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|Quaternion Manipulation|
 |[ezScreen](doc/ezScreen.md)|:construction:|:heavy_check_mark:|:heavy_check_mark:|ezScreen|
