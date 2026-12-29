@@ -432,8 +432,10 @@ private:
         } else {
             w = snprintf(TempBufferBis, sMAX_BUFFER_SIZE, "[%010.3fs] %s", time, vStr);
         }
-        if (w) {
-            const std::string msg = std::string(TempBufferBis, (size_t)w);
+        if (w > 0) {
+            // snprintf gives the length the whole text would have, and keeps what fits in the buffer
+            const size_t len = ((size_t)w < sMAX_BUFFER_SIZE) ? (size_t)w : (sMAX_BUFFER_SIZE - 1U);
+            const std::string msg = std::string(TempBufferBis, len);
 
             m_messages.push_back(msg);
 
@@ -474,7 +476,7 @@ private:
     void m_LogString(const MessageType* vType, const std::string* vFunction, const int* vLine, const char* fmt, va_list vArgs) {
         static char TempBuffer[sMAX_BUFFER_SIZE + 1];
         int w = vsnprintf(TempBuffer, sMAX_BUFFER_SIZE, fmt, vArgs);
-        if (w) {
+        if (w > 0) {
             m_LogString(vType, vFunction, vLine, TempBuffer);
         }
     }

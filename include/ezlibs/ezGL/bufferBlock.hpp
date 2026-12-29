@@ -125,10 +125,12 @@ public:
     void upload(GLenum vUsage) { mp_buffer->upload(vUsage, m_datas.data(), sizeof(TDATAS) * m_datas.size()); }
     BufferBlock* getBufferBlockPtr() { return mp_buffer.get(); }  // for adding in es::gl::program
 };
+#ifndef EMSCRIPTEN_OS  // webgl2 has no storage buffer
 template <typename TDATAS>
 using SSBO = BufferBlockAuto<GL_SHADER_STORAGE_BUFFER, TDATAS>;
 template <typename TDATAS>
 using SSBOPtr = std::unique_ptr<SSBO<TDATAS>>;
+#endif  // EMSCRIPTEN_OS
 
 // UBOAuto : layout std140
 // this ubo can be udpated dynamically by code and will manage automatically resources and layout std140

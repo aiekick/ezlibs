@@ -270,7 +270,13 @@ private:
 #ifdef PROFILER_SCOPED
             PROFILER_SCOPED("Opengl", "glMultiDrawArrays");
 #endif
+#ifndef EMSCRIPTEN_OS
             glMultiDrawArrays(vRenderMode, m_IndicesOffsets.data(), m_IndicesCounts.data(), m_ArraysCount);
+#else  // webgl2 draws them one by one
+            for (GLsizei arrayIdx = 0; arrayIdx < static_cast<GLsizei>(m_ArraysCount); ++arrayIdx) {
+                glDrawArrays(vRenderMode, m_IndicesOffsets[arrayIdx], m_IndicesCounts[arrayIdx]);
+            }
+#endif  // EMSCRIPTEN_OS
         } else {
 #ifdef PROFILER_SCOPED
             PROFILER_SCOPED("Opengl", "glDrawArrays");

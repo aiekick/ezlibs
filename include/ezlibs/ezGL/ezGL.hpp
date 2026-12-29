@@ -86,5 +86,7 @@ SOFTWARE.
 #include "quadVfx.hpp"
 #include "quadVfxauto.hpp"
 #include "canvas.hpp"
+#ifndef EMSCRIPTEN_OS  // webgl2 has no compute
 #include "compVfx.hpp"
 #include "utils/sdfMap.hpp"
+#endif  // EMSCRIPTEN_OS

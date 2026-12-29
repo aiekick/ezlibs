@@ -355,6 +355,7 @@ public:
         return true;
     }
 
+#ifndef EMSCRIPTEN_OS  // webgl2 reads a texture through a framebuffer only, FBO::getPixels
     template <typename T = uint8_t, size_t Channels = 4>
     std::vector<T> getPixels(const GLsizei& vSX, const GLsizei& vSY) {
         ASSERT_THROW((vSX > 0) && (vSY > 0), "");
@@ -388,6 +389,7 @@ public:
         std::memcpy(pixels.data(), raw.data(), raw.size());
         return pixels;
     }
+#endif  // EMSCRIPTEN_OS
 
     void generateMipmap() {
         if (m_TexId > 0U) {
@@ -456,7 +458,7 @@ public:
         }
     }
 
-#ifdef STB_IMAGE_WRITER_INCLUDE
+#if defined(STB_IMAGE_WRITER_INCLUDE) && !defined(EMSCRIPTEN_OS)
     bool saveToPng(const std::string& vFilePathName) const {
         if (vFilePathName.empty() || m_TexId == 0) { return false; }
 

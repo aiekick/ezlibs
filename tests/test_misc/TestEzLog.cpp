@@ -96,6 +96,22 @@ bool TestEzLog_CustomLogFunctor() {
     return true;
 }
 
+// a text longer than the buffer of the log is cut at its end, nothing is read past it
+bool TestEzLog_LongMessage() {
+    std::string receivedMessage;
+    ez::Log::ref().pushStandardLogMessageFunctor([&](const int&, const std::string& msg) { receivedMessage = msg; });
+    const std::string text(10000U, 'x');
+    ez::Log::ref().logSimpleStringByType(ez::Log::LOGGING_MESSAGE_TYPE_ERROR, "%s", text.c_str());
+    ez::Log::ref().popStandardLogMessageFunctor();
+
+    CTEST_ASSERT(receivedMessage.size() > 1000U);
+    CTEST_ASSERT(receivedMessage.size() < text.size());
+    const auto start = receivedMessage.find('x');
+    CTEST_ASSERT(start != std::string::npos);
+    CTEST_ASSERT(receivedMessage.find_first_not_of('x', start) == std::string::npos);
+    return true;
+}
+
 bool TestEzLog_CloseAndReopen() {
     ez::Log::ref().close();
     ez::Log::ref().logSimpleString("After close");
@@ -127,6 +143,7 @@ bool TestEzLog(const std::string& vTest) {
     else IfTestExist(TestEzLog_LogLightMacros);
     else IfTestExist(TestEzLog_LogDebugMacros);
     else IfTestExist(TestEzLog_CustomLogFunctor);
+    else IfTestExist(TestEzLog_LongMessage);
     else IfTestExist(TestEzLog_CloseAndReopen);
 #ifdef _MSC_VER
     else IfTestExist(TestEzLog_GetLastErrorAsString);

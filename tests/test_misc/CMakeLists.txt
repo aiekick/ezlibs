@@ -245,6 +245,7 @@ AddTest("TestEzLog_LogMacros")
 AddTest("TestEzLog_LogLightMacros")
 AddTest("TestEzLog_LogDebugMacros")
 AddTest("TestEzLog_CustomLogFunctor")
+AddTest("TestEzLog_LongMessage")
 AddTest("TestEzLog_CloseAndReopen")
 
 ##########################################################

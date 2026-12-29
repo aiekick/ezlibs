@@ -58,10 +58,12 @@ public:
         uint32_t* data_s2d = nullptr;       // sampler2D
         uint32_t* data_s2darr = nullptr;    // sampler2DArray
         int32_t matrix_size = 0;            // matrixSize 2,3,4
+#ifndef EMSCRIPTEN_OS  // webgl2 has no image2D
         uint32_t* data_i2d = nullptr;       // image2D
         GLint image_binding = -1;            // image2D
         GLenum image_mode = GL_READ_WRITE;  // RW, R, W
         GLenum image_format = GL_RGBA32F;   // image2D
+#endif  // EMSCRIPTEN_OS
         GLint loc = -1;
         GLuint channels = 0U;
         GLuint elements = 0U;
@@ -336,6 +338,7 @@ public:
         uni.showed = false;  // no way to display a texture 2d array
         m_Uniforms[vShaderType][vUniformName] = uni;
     }
+#ifndef EMSCRIPTEN_OS
     void addUniformImage2D(
         const GLenum& vShaderType,        //
         const std::string& vUniformName,  //
@@ -358,6 +361,7 @@ public:
         uni.image_mode = vImageMode;
         m_Uniforms[vShaderType][vUniformName] = uni;
     }
+#endif  // EMSCRIPTEN_OS
     void uploadUniforms(FBOPipeLinePtr vFBOPipeLinePtr = nullptr) {
 #ifdef PROFILER_SCOPED
         PROFILER_SCOPED(m_ProgramName, "uploadUniforms");
@@ -498,12 +502,14 @@ public:
                         glUniform1i(uni.second.loc, textureSlotId);
                         CheckGLErrors;
                         ++textureSlotId;
+#ifndef EMSCRIPTEN_OS
                     } else if (uni.second.data_i2d != nullptr) {
 #ifdef PROFILER_SCOPED_PTR
                         PROFILER_SCOPED_PTR(&uni, "bind image2D", "%s", name_c_str);
 #endif
                         glBindImageTexture(uni.second.image_binding, *uni.second.data_i2d, 0, GL_FALSE, 0, uni.second.image_mode, uni.second.image_format);
                         CheckGLErrors;
+#endif  // EMSCRIPTEN_OS
                     } 
                 }
                 // buffer have no widgets, and no use infos
@@ -547,7 +553,9 @@ public:
                     case GL_TESS_EVALUATION_SHADER: ImGui::Text("%s", "Stage Tesselation Evaluation"); break;
                     case GL_TESS_CONTROL_SHADER: ImGui::Text("%s", "Stage Tesselation Control"); break;
 #endif
+#ifndef EMSCRIPTEN_OS
                     case GL_COMPUTE_SHADER: ImGui::Text("%s", "Stage Compute Control"); break;
+#endif  // EMSCRIPTEN_OS
                 }
                 ImGui::Indent();
                 for (auto& uni : shader_type.second) {
@@ -583,6 +591,7 @@ public:
                                 ref._TexID = static_cast<size_t>(*uni.second.data_s2d);
                                 ImGui::Image(ref, ImVec2(64.0f, 64.0f));
                                 ImGui::Unindent();
+#ifndef EMSCRIPTEN_OS
                             } else if (uni.second.data_i2d != nullptr && *uni.second.data_i2d > 0) {
                                 ImGui::Text(uni.second.name.c_str());
                                 ImGui::Indent();
@@ -590,6 +599,7 @@ public:
                                 ref._TexID = static_cast<size_t>(*uni.second.data_i2d);
                                 ImGui::Image(ref, ImVec2(64.0f, 64.0f));
                                 ImGui::Unindent();
+#endif  // EMSCRIPTEN_OS
                             }
                         }
                     }
@@ -618,7 +628,9 @@ public:
                 case GL_TESS_EVALUATION_SHADER: stage_name = "TESSEVAL"; break;
                 case GL_TESS_CONTROL_SHADER: stage_name = "TESSCTRL"; break;
 #endif
+#ifndef EMSCRIPTEN_OS
                 case GL_COMPUTE_SHADER: stage_name = "COMPUTE"; break;
+#endif  // EMSCRIPTEN_OS
             }
             for (auto& uni : shader_type.second) {
                 if (uni.second.buffer_ptr == nullptr) {  // BufferBlock are not classical uniforms so no widgets so no location detection needed
