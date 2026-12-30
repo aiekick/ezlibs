@@ -11,8 +11,10 @@ A program started with its input and its output in our hands, talked to line by 
 - `writeLine(line)` : false when it does not listen any more. The app ignores `SIGPIPE`, else writing to a program that
   is over ends the app too. The program started gets it back.
 - `stop()`, also at the destruction : its input ends, then it is waited for. For the programs that end with their input.
+- `startAlone(command, reason)`, static : a program that goes on after us, away from our terminal, with nothing to read.
+  Nobody has to wait for its end. False : `reason` says why it did not start.
 
-On unix. On windows and on the web, `start` fails and says it.
+On unix. On windows and on the web, `start` and `startAlone` fail and say it.
 
 ```cpp
 #include <ezlibs/ezProcess.hpp>

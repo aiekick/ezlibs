@@ -28,8 +28,8 @@ SOFTWARE.
 
 // A program started with its input and its output in our hands, talked to line
 // by line : what it says is read without waiting, on a file descriptor that
-// poll knows. Its errors go where ours go. On unix ; elsewhere (windows, the
-// web) start says that it can not.
+// poll knows. Its errors go where ours go. Or a program that goes on without us.
+// On unix ; elsewhere (windows, the web) start and startAlone say that they can not.
 
 #include "ezOS.hpp"
 
@@ -90,11 +90,7 @@ public:
             m_closeEnd(input[1]);
             return false;
         }
-        std::vector<char*> words;
-        for (const auto& word : aCommand) {
-            words.push_back(const_cast<char*>(word.c_str()));
-        }
-        words.push_back(nullptr);
+        auto words = m_getWords(aCommand);
         // SIGPIPE ignored here would be ignored there too
         posix_spawnattr_t attributes;
         posix_spawnattr_init(&attributes);
@@ -123,6 +119,60 @@ public:
         m_pid = pid;
         fcntl(m_output, F_SETFL, fcntl(m_output, F_GETFL) | O_NONBLOCK);
         return true;
+#else
+        aoReason = "not supported on this system";
+        return false;
+#endif
+    }
+
+    // starts it and leaves it : it goes on after us, away from our terminal, with
+    // nothing to read, and nobody has to wait for its end. aCommand, aoReason and
+    // the result : as start
+    static bool startAlone(const std::vector<std::string>& aCommand, std::string& aoReason) {
+        if (aCommand.empty()) {
+            aoReason = "no program";
+            return false;
+        }
+#ifdef EZ_PROCESS_AVAILABLE
+        int told[2] = {-1, -1};  // why it did not start ; it ends without a word when it did
+        if (!m_openPipe(told)) {
+            aoReason = std::strerror(errno);
+            return false;
+        }
+        auto words = m_getWords(aCommand);
+        const pid_t first = fork();
+        if (first == 0) {
+            // the first one ends at once : the second one is then the child of nobody
+            setsid();
+            const pid_t second = fork();
+            if (second == 0) {
+                std::signal(SIGPIPE, SIG_DFL);  // ignored here, it would be ignored there too
+                const int nothing = open("/dev/null", O_RDONLY);
+                if (nothing > STDIN_FILENO) {
+                    dup2(nothing, STDIN_FILENO);
+                    close(nothing);
+                }
+                execvp(words[0], words.data());
+            }
+            const int error = (second <= 0) ? errno : 0;
+            if ((error != 0) && (write(told[1], &error, sizeof(error)) < 0)) {
+                _exit(1);
+            }
+            _exit(0);
+        }
+        int error = (first < 0) ? errno : 0;
+        m_closeEnd(told[1]);
+        if (first > 0) {
+            while ((waitpid(first, nullptr, 0) < 0) && (errno == EINTR)) {
+            }
+            while ((read(told[0], &error, sizeof(error)) < 0) && (errno == EINTR)) {
+            }
+        }
+        m_closeEnd(told[0]);
+        if (error != 0) {
+            aoReason = aCommand[0] + " : " + std::strerror(error);
+        }
+        return error == 0;
 #else
         aoReason = "not supported on this system";
         return false;
@@ -194,6 +244,15 @@ public:
 
 private:
 #ifdef EZ_PROCESS_AVAILABLE
+    // as the system takes them : they live as long as aCommand
+    static std::vector<char*> m_getWords(const std::vector<std::string>& aCommand) {
+        std::vector<char*> words;
+        for (const auto& word : aCommand) {
+            words.push_back(const_cast<char*>(word.c_str()));
+        }
+        words.push_back(nullptr);
+        return words;
+    }
     static void m_closeEnd(int& aoEnd) {
         if (aoEnd >= 0) {
             close(aoEnd);

@@ -4,6 +4,9 @@
 
 #ifdef EZ_PROCESS_AVAILABLE
 #include <poll.h>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
 #endif
 
 ////////////////////////////////////////////////////////////////////////////
@@ -28,6 +31,18 @@ bool fixtureRead(ez::Process& aoProcess, size_t aCount, std::vector<std::string>
         more = aoProcess.readLines(aoLines);
     }
     return more;
+}
+
+// what a program that nobody waits for wrote in a file, once there is that much
+std::string fixtureReadFile(const std::string& aFile, size_t aSize) {
+    std::string text;
+    for (int left = kFixturePatience; (left > 0) && (text.size() < aSize); left -= 10) {
+        poll(nullptr, 0, 10);
+        std::ifstream file(aFile);
+        text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    std::remove(aFile.c_str());
+    return text;
 }
 
 }  // namespace
@@ -114,12 +129,38 @@ bool TestEzProcess_AProgramThatIsNotThere() {
     return true;
 }
 
+// it is not ours to wait for, and has nothing to read
+bool TestEzProcess_OneStartedAloneGoesOnWithoutUs() {
+    std::signal(SIGPIPE, SIG_IGN);
+    const std::string file = "TestEzProcess_alone_" + std::to_string(getpid()) + ".txt";
+    std::string reason;
+    // it goes on once its input ended ; ignored by us, SIGPIPE still ends what it starts
+    const std::string script =
+        "printf '%s ' \"$2\" > \"$1\"; cat >> \"$1\"; sh -c 'kill -PIPE $$; echo ignored' >> \"$1\"; echo end >> \"$1\"";
+    CTEST_ASSERT_MESSAGE(ez::Process::startAlone({"sh", "-c", script, "sh", file, "$HOME; a b"}, reason), reason);
+    CTEST_ASSERT((waitpid(-1, nullptr, WNOHANG) < 0) && (errno == ECHILD));
+    const std::string expected = "$HOME; a b end\n";
+    const std::string text = fixtureReadFile(file, expected.size());
+    CTEST_ASSERT_MESSAGE(text == expected, text);
+    return true;
+}
+
+bool TestEzProcess_OneThatCanNotStartAlone() {
+    std::string reason;
+    CTEST_ASSERT(!ez::Process::startAlone({"/no/such/program", "one"}, reason));
+    CTEST_ASSERT_MESSAGE(reason.find("/no/such/program") != std::string::npos, reason);
+    CTEST_ASSERT(!ez::Process::startAlone({}, reason));
+    CTEST_ASSERT((waitpid(-1, nullptr, WNOHANG) < 0) && (errno == ECHILD));
+    return true;
+}
+
 #else
 
 bool TestEzProcess_ElsewhereItIsSaid() {
     ez::Process process;
     std::string reason;
     CTEST_ASSERT(!process.start({"cat"}, reason) && !reason.empty() && !process.isStarted());
+    CTEST_ASSERT(!ez::Process::startAlone({"cat"}, reason));
     return true;
 }
 
@@ -138,6 +179,8 @@ bool TestEzProcess(const std::string& vTest) {
     else IfTestExist(TestEzProcess_TheProgramGetsSigpipeBack);
     else IfTestExist(TestEzProcess_AnEndlessLineIsItsEnd);
     else IfTestExist(TestEzProcess_AProgramThatIsNotThere);
+    else IfTestExist(TestEzProcess_OneStartedAloneGoesOnWithoutUs);
+    else IfTestExist(TestEzProcess_OneThatCanNotStartAlone);
 #else
     IfTestExist(TestEzProcess_ElsewhereItIsSaid);
 #endif
