@@ -199,19 +199,18 @@ struct PathInfos {
     std::string GetFPNE() const { return GetFPNE_WithPathNameExt(path, name, ext); }
 
     std::string GetFPNE_WithPathNameExt(std::string vPath, const std::string &vName, const std::string &vExt) const {
-        if (vPath[0] == EZ_FILE_SLASH_TYPE[0]) {
+        // the path stays as it was given : a relative one stays relative, parsePathFileName
+        // keeps the first slash of an absolute one
 #ifdef WINDOWS_OS
+        if (!vPath.empty() && (vPath[0] == EZ_FILE_SLASH_TYPE[0])) {
             // if it happening on window this seem that this path msut be a relative path but with an error
             vPath = vPath.substr(1);  // bad formated path go relative
-#endif
-        } else {
-#ifdef UNIX_OS
-            vPath = "/" + vPath;  // make it absolute
-#endif
         }
+#endif
         std::string local_ext = vExt;
         if (!local_ext.empty()) { local_ext = '.' + local_ext; }
         if (vPath.empty()) { return vName + local_ext; }
+        if (vPath.back() == EZ_FILE_SLASH_TYPE[0]) { return vPath + vName + local_ext; }  // the root, or a folder given with its slash
         return vPath + EZ_FILE_SLASH_TYPE + vName + local_ext;
     }
 
@@ -236,7 +235,8 @@ inline PathInfos parsePathFileName(const std::string &vPathFileName) {
             const size_t lastSlash = pfn.find_last_of(EZ_FILE_SLASH_TYPE);
             if (lastSlash != std::string::npos) {
                 res.name = pfn.substr(lastSlash + 1);
-                res.path = pfn.substr(0, lastSlash);
+                // a file at the root : its folder is the slash, an empty path is a bare name
+                res.path = (lastSlash == 0u) ? pfn.substr(0, 1u) : pfn.substr(0, lastSlash);
                 res.isOk = true;
             }
             const size_t lastPoint = pfn.find_last_of('.');

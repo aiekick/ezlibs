@@ -88,6 +88,7 @@ AddTest("TestEzFile_PathInfos_GetFPNE_WithName")
 AddTest("TestEzFile_PathInfos_GetFPNE_WithExt")
 AddTest("TestEzFile_PathInfos_GetFPNE_WithPathName")
 AddTest("TestEzFile_PathInfos_GetFPNE_WithNameExt")
+AddTest("TestEzFile_PathInfos_GetFPNE_KeepsThePath")
 AddTest("TestEzFile_PathInfos_ExtensionInName")
 
 ##########################################################

@@ -385,6 +385,34 @@ bool TestEzFile_PathInfos_GetFPNE_WithNameExt() {
     return true;
 }
 
+// the path comes back as it was given : relative, a bare name, absolute, at the root
+bool TestEzFile_PathInfos_GetFPNE_KeepsThePath() {
+    const std::string slash = EZ_FILE_SLASH_TYPE;
+    const auto bare = ez::file::parsePathFileName("file.txt");
+    CTEST_ASSERT(bare.GetFPNE() == "file.txt");
+    CTEST_ASSERT(bare.GetFPNE_WithExt("h") == "file.h");
+    CTEST_ASSERT(bare.GetFPNE_WithNameExt("other", "h") == "other.h");
+    CTEST_ASSERT(bare.GetFPNE_WithPath("dir") == "dir" + slash + "file.txt");
+    const auto relative = ez::file::parsePathFileName("dir/sub/file.txt");
+    CTEST_ASSERT(relative.GetFPNE() == "dir" + slash + "sub" + slash + "file.txt");
+    CTEST_ASSERT(relative.GetFPNE_WithExt("h") == "dir" + slash + "sub" + slash + "file.h");
+    const auto parent = ez::file::parsePathFileName("../file.txt");
+    CTEST_ASSERT(parent.GetFPNE_WithExt("h") == ".." + slash + "file.h");
+    // a folder given with its last slash does not get a second one
+    CTEST_ASSERT(bare.GetFPNE_WithPath("dir" + slash) == "dir" + slash + "file.txt");
+#ifdef WINDOWS_OS
+    const auto absolute = ez::file::parsePathFileName("C:\\dir\\file.txt");
+    CTEST_ASSERT(absolute.GetFPNE_WithExt("h") == "C:\\dir\\file.h");
+#else
+    const auto absolute = ez::file::parsePathFileName("/dir/file.txt");
+    CTEST_ASSERT(absolute.GetFPNE_WithExt("h") == "/dir/file.h");
+    const auto root = ez::file::parsePathFileName("/file.txt");
+    CTEST_ASSERT(root.path == "/");
+    CTEST_ASSERT(root.GetFPNE_WithExt("h") == "/file.h");
+#endif
+    return true;
+}
+
 bool TestEzFile_PathInfos_ExtensionInName() {
     ez::file::PathInfos info("path", "file.tar", "");
     CTEST_ASSERT(info.ext == "tar");
@@ -429,6 +457,7 @@ bool TestEzFile(const std::string& vTest) {
     else IfTestExist(TestEzFile_PathInfos_GetFPNE_WithExt);
     else IfTestExist(TestEzFile_PathInfos_GetFPNE_WithPathName);
     else IfTestExist(TestEzFile_PathInfos_GetFPNE_WithNameExt);
+    else IfTestExist(TestEzFile_PathInfos_GetFPNE_KeepsThePath);
     else IfTestExist(TestEzFile_PathInfos_ExtensionInName);
     return false;
 }
