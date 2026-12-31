@@ -86,6 +86,7 @@ template <typename TUnused>
 std::atomic<Profiler*> CurrentProfiler<TUnused>::pointer{nullptr};
 
 class Profiler {
+    friend class GpuTrack;
     friend class Scope;
 
 private:
@@ -97,7 +98,7 @@ private:
     // The recorders of the calling thread, one per profiler it wrote to.
     struct ThreadLink {
         uint64_t profilerUid;
-        std::shared_ptr<ThreadRecorder> pRecorder;
+        std::shared_ptr<TrackRecorder> pRecorder;
     };
     struct ThreadLinks {
         std::string name;  // given before the first zone, or while nothing records
@@ -110,7 +111,7 @@ private:
     };
     // The state of a track between two collects.
     struct Builder {
-        std::shared_ptr<ThreadRecorder> pRecorder;
+        std::shared_ptr<TrackRecorder> pRecorder;
         std::vector<uint32_t> openZones;                      // their indices in the running tree
         std::unordered_map<uint64_t, uint32_t> childRanks;    // in the running tree
         std::unordered_map<uint64_t, uint32_t> rootRanks;     // in the frame of the last root
@@ -128,20 +129,21 @@ private:
     std::mutex m_stateMutex;
     std::atomic<bool> m_recording{false};
     std::atomic<uint64_t> m_currentFrame{0U};
-    const ThreadRecorder* m_pFrameOwner{nullptr};  // its thread has a frame open
+    const TrackRecorder* m_pFrameOwner{nullptr};  // its thread has a frame open
     uint64_t m_lastFrame{};
     bool m_active{false};
     bool m_paused{false};
     // --- the threads, under m_recordersMutex ---
     mutable std::mutex m_recordersMutex;
-    std::vector<std::shared_ptr<ThreadRecorder>> m_newRecorders;  // not collected yet
-    std::vector<std::shared_ptr<ThreadRecorder>> m_recorders;
+    std::vector<std::shared_ptr<TrackRecorder>> m_newRecorders;  // not collected yet
+    std::vector<std::shared_ptr<TrackRecorder>> m_recorders;
     uint64_t m_lastTrackId{};
     Settings m_settings;
     // --- the thread that collects ---
     std::vector<Builder> m_builders;  // one per track, same order
     std::vector<Track> m_tracks;
     std::deque<Frame> m_frames;
+    uint64_t m_maxGpuDelay{};
     bool m_framesTrimmed{false};
 
 public:
@@ -248,6 +250,7 @@ public:
         }
         m_forgetFrames(settings);
         m_forgetTracks(settings);
+        m_maxGpuDelay = settings.maxGpuDelay;
     }
     // The past is dropped, the threads go on.
     void clear() {
@@ -275,6 +278,29 @@ public:
     const std::deque<Frame>& getFrames() const {
         return m_frames;
     }
+    // The last frame that is over with all its gpu times, the one to show ; 0 = none. A
+    // context that stops reading its times does not hold it back past maxGpuDelay.
+    uint64_t getLastCompleteFrame() const {
+        if (m_frames.empty()) {
+            return 0U;
+        }
+        const auto last = m_frames.back().number;
+        auto limit = last;
+        for (const auto& track : m_tracks) {
+            if ((track.waitingFrame != 0U) && (track.waitingFrame <= limit)) {
+                limit = track.waitingFrame - 1U;
+            }
+        }
+        if ((last - limit) > m_maxGpuDelay) {
+            limit = last - m_maxGpuDelay;
+        }
+        for (auto it = m_frames.rbegin(); it != m_frames.rend(); ++it) {
+            if (it->number <= limit) {
+                return it->number;
+            }
+        }
+        return 0U;
+    }
 
 private:
     static uint64_t m_makeUid() {
@@ -297,6 +323,8 @@ private:
         auto settings = aSettings;
         settings.averageFrames = m_clampValue(settings.averageFrames, 1U, million);
         settings.eventsPerThread = m_clampValue(settings.eventsPerThread, 16U, 64U * million);
+        settings.gpuClockPeriod = m_clampValue(settings.gpuClockPeriod, 1U, 3600U * 1000U);
+        settings.gpuTimers = m_clampValue(settings.gpuTimers, 4U, 64U * million);
         settings.maxFrames = m_clampValue(settings.maxFrames, 1U, million);
         settings.maxNameLength = m_clampValue(settings.maxNameLength, 8U, million);
         settings.maxNamesPerThread = m_clampValue(settings.maxNamesPerThread, 1U, 64U * million);
@@ -306,7 +334,7 @@ private:
 
     // --- the threads that write ---
 
-    ThreadRecorder& m_getRecorder() {
+    TrackRecorder& m_getRecorder() {
         auto& threadLinks = m_getThreadLinks();
         for (auto& link : threadLinks.links) {
             if (link.profilerUid == m_uid) {
@@ -315,7 +343,7 @@ private:
         }
         return m_makeRecorder(threadLinks);
     }
-    ThreadRecorder& m_makeRecorder(ThreadLinks& aoThreadLinks) {
+    TrackRecorder& m_makeRecorder(ThreadLinks& aoThreadLinks) {
         auto& links = aoThreadLinks.links;
         for (size_t linkIdx = links.size(); linkIdx > 0U; --linkIdx) {
             const auto& recorder = *links[linkIdx - 1U].pRecorder;
@@ -329,15 +357,12 @@ private:
             std::lock_guard<std::mutex> lock(m_recordersMutex);
             // a dynamic library has its own links : the thread may already have its track
             for (auto& pRecorder : m_recorders) {
-                if (pRecorder->isAlive() && (pRecorder->getThreadId() == std::this_thread::get_id())) {
+                if ((pRecorder->getKind() == TrackKind_Thread) && pRecorder->isAlive() && (pRecorder->getThreadId() == std::this_thread::get_id())) {
                     link.pRecorder = pRecorder;
                 }
             }
             if (link.pRecorder == nullptr) {
-                const auto pClock = (m_settings.pClock != nullptr) ? m_settings.pClock : &Profiler::m_steadyClock;
-                link.pRecorder = std::make_shared<ThreadRecorder>(++m_lastTrackId, m_settings, pClock);
-                m_recorders.push_back(link.pRecorder);
-                m_newRecorders.push_back(link.pRecorder);
+                link.pRecorder = m_addRecorder(TrackKind_Thread, "thread " + std::to_string(m_lastTrackId + 1U));
             }
             link.pRecorder->join();
         }
@@ -346,6 +371,22 @@ private:
         }
         links.push_back(link);
         return *links.back().pRecorder;
+    }
+
+    // Under m_recordersMutex.
+    std::shared_ptr<TrackRecorder> m_addRecorder(TrackKind aKind, const std::string& aName) {
+        const auto pClock = (m_settings.pClock != nullptr) ? m_settings.pClock : &Profiler::m_steadyClock;
+        const auto pRecorder = std::make_shared<TrackRecorder>(++m_lastTrackId, aKind, aName, m_settings, pClock);
+        m_recorders.push_back(pRecorder);
+        m_newRecorders.push_back(pRecorder);
+        return pRecorder;
+    }
+    std::shared_ptr<TrackRecorder> m_addGpuRecorder(const std::string& aName, Settings& aoSettings) {
+        std::lock_guard<std::mutex> lock(m_recordersMutex);
+        const auto pRecorder = m_addRecorder(TrackKind_Gpu, aName);
+        pRecorder->join();
+        aoSettings = m_settings;
+        return pRecorder;
     }
 
     void m_updateRecording() {
@@ -358,7 +399,7 @@ private:
         }
         m_recording.store(recording, std::memory_order_relaxed);
     }
-    FrameOpening m_openFrame(const ThreadRecorder& aRecorder) {
+    FrameOpening m_openFrame(const TrackRecorder& aRecorder) {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         if (!m_recording.load(std::memory_order_relaxed)) {
             return FrameOpening_Stopped;
@@ -383,7 +424,7 @@ private:
     // --- the collect ---
 
     Settings m_takeNewRecorders() {
-        std::vector<std::shared_ptr<ThreadRecorder>> newRecorders;
+        std::vector<std::shared_ptr<TrackRecorder>> newRecorders;
         Settings settings;
         {
             std::lock_guard<std::mutex> lock(m_recordersMutex);
@@ -393,6 +434,7 @@ private:
         for (auto& pRecorder : newRecorders) {
             Track track;
             track.id = pRecorder->getId();
+            track.kind = pRecorder->getKind();
             track.pLabels = pRecorder;
             m_tracks.push_back(std::move(track));
             Builder builder;
@@ -408,6 +450,7 @@ private:
         }
         auto& recorder = *aoBuilder.pRecorder;
         const auto alive = recorder.isAlive();  // before the reading : once over, nothing more is written
+        aoTrack.waitingFrame = alive ? recorder.getWaitingFrame() : 0U;  // before it too : what it no longer waits for is read below
         recorder.drain([&](const Event& aEvent) {
             if (aEvent.kind == EventKind_End) {
                 m_endZone(aEvent, aoTrack, aoBuilder, aSettings);
@@ -577,7 +620,7 @@ class Scope {
 private:
     enum State { State_None = 0, State_Dropped, State_Written };
     Profiler* m_pProfiler{nullptr};
-    ThreadRecorder* m_pRecorder{nullptr};
+    TrackRecorder* m_pRecorder{nullptr};
     State m_state{State_None};
     bool m_isFrame{false};
 

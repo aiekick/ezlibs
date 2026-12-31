@@ -86,7 +86,8 @@ if(NOT TARGET glfw)
 	set(GLFW_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glfw/include)
 endif()
 
-target_link_libraries(${PROJECT} PRIVATE ${GLAD_LIBRARIES} ${GLFW_LIBRARIES})
+find_package(Threads REQUIRED)
+target_link_libraries(${PROJECT} PRIVATE ${GLAD_LIBRARIES} ${GLFW_LIBRARIES} Threads::Threads)
 
 target_include_directories(${PROJECT} PRIVATE 
 	${GLAD_INCLUDE_DIR}
@@ -314,3 +315,12 @@ AddTest("TestEzGL_SdfMap_BakeSingleBox")
 AddTest("TestEzGL_SdfMap_BakeMultipleBoxes")
 AddTest("TestEzGL_SdfMap_EmptyBoxes")
 AddTest("TestEzGL_SdfMap_DegenerateWindow")
+
+##########################################################
+#### PROFILER ############################################
+##########################################################
+
+AddTest("TestEzGL_Profiler_MissingFunction")
+AddTest("TestEzGL_Profiler_Zones")
+AddTest("TestEzGL_Profiler_Frames")
+AddTest("TestEzGL_Profiler_SharedContexts")

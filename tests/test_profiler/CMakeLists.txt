@@ -93,3 +93,24 @@ AddTest(TestEzProfilerThreads_CollectWhileWriting)
 AddTest(TestEzProfilerThreads_SwitchWhileWriting)
 AddTest(TestEzProfilerThreads_TwoProfilers)
 AddTest(TestEzProfilerThreads_LabelsOutliveTheProfiler)
+
+##########################################################
+## TESTS PROFILER GPU ####################################
+##########################################################
+
+AddTest(TestEzProfilerGpu_LikeAThread)
+AddTest(TestEzProfilerGpu_OwnTrackBesideTheThread)
+AddTest(TestEzProfilerGpu_TimesComeLater)
+AddTest(TestEzProfilerGpu_OpenZoneIsWaited)
+AddTest(TestEzProfilerGpu_DelayIsBounded)
+AddTest(TestEzProfilerGpu_TimersRunOut)
+AddTest(TestEzProfilerGpu_CollectComesLate)
+AddTest(TestEzProfilerGpu_ClockShift)
+AddTest(TestEzProfilerGpu_ClockFromZero)
+AddTest(TestEzProfilerGpu_OtherContextCurrent)
+AddTest(TestEzProfilerGpu_WorkerGoesToSleep)
+AddTest(TestEzProfilerGpu_PauseThenResolve)
+AddTest(TestEzProfilerGpu_OffLooksAtNothing)
+AddTest(TestEzProfilerGpu_EndedContextStays)
+AddTest(TestEzProfilerGpu_ProfilerGoesFirst)
+AddTest(TestEzProfilerGpu_ContextsOnThreads)

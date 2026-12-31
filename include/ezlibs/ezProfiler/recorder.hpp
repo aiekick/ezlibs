@@ -26,7 +26,7 @@ SOFTWARE.
 
 // ezProfiler is part of the ezLibs project : https://github.com/aiekick/ezLibs.git
 
-// The writing side of a track : its thread alone writes, the thread that collects
+// The writing side of a track : one thread at a time writes, the thread that collects
 // alone reads, no lock between them. A zone is two events, its begin and its end.
 
 #include "track.hpp"
@@ -51,9 +51,12 @@ typedef uint64_t (*ClockFunction)();  // nanoseconds, never going back
 struct Settings {
     uint32_t averageFrames{60};        // how many calls of a zone make its average
     ClockFunction pClock{nullptr};     // null : the steady clock
-    uint32_t eventsPerThread{16384};   // what a thread can write between two collects, two per zone, rounded up to a power of two
+    uint32_t eventsPerThread{16384};   // what a track can take between two collects, two per zone, rounded up to a power of two
+    uint32_t gpuClockPeriod{1000};     // in milliseconds : how often the clock of a gpu is matched again with the one of the cpu
+    uint32_t gpuTimers{16384};         // the times a gpu track can wait for, two per zone, rounded up to a power of two
     uint32_t maxEndedTracks{32};       // the tracks kept once their thread is over
     uint32_t maxFrames{300};           // the past kept
+    uint32_t maxGpuDelay{10};          // in frames : a frame is not waited for past it
     uint32_t maxNameLength{256};       // a longer name is cut
     uint32_t maxNamesPerThread{4096};  // the different names of a thread, the others share one
     uint32_t maxZonesPerTrack{65536};  // the past kept of a track, whatever the frames say
@@ -69,7 +72,16 @@ struct Event {
     EventKind kind{EventKind_Begin};
 };
 
-class ThreadRecorder {
+class TrackRecorder {
+public:
+    static size_t roundUp(uint32_t aCount) {  // to a power of two
+        size_t capacity = 1U;
+        while (capacity < aCount) {
+            capacity *= 2U;
+        }
+        return capacity;
+    }
+
 private:
     // One end of the ring, alone on its cache line : the two threads do not slow each other.
     struct Cursor {
@@ -80,6 +92,7 @@ private:
 private:
     // --- fixed at the birth ---
     const uint64_t m_id;
+    const TrackKind m_kind;
     const std::thread::id m_threadId;
     const ClockFunction m_pClock;
     const size_t m_maxNames;
@@ -88,6 +101,7 @@ private:
     Cursor m_head;  // written by the thread
     Cursor m_tail;  // written by the collect
     std::atomic<uint64_t> m_droppedZones{0U};
+    std::atomic<uint64_t> m_waitingFrame{0U};
     std::atomic<uint32_t> m_users{0U};  // 0 = the thread is over
     std::atomic<bool> m_orphan{false};  // the profiler is gone
     // --- the thread only ---
@@ -102,21 +116,17 @@ private:
     std::string m_name;
 
 public:
-    ThreadRecorder(uint64_t aId, const Settings& aSettings, ClockFunction apClock)
-        : m_id(aId), m_threadId(std::this_thread::get_id()), m_pClock(apClock), m_maxNames(aSettings.maxNamesPerThread) {
-        size_t capacity = 1U;
-        while (capacity < aSettings.eventsPerThread) {
-            capacity *= 2U;
-        }
-        m_ring.resize(capacity);
+    TrackRecorder(uint64_t aId, TrackKind aKind, const std::string& aName, const Settings& aSettings, ClockFunction apClock)
+        : m_id(aId), m_kind(aKind), m_threadId(std::this_thread::get_id()), m_pClock(apClock), m_maxNames(aSettings.maxNamesPerThread) {
+        m_ring.resize(roundUp(aSettings.eventsPerThread));
         m_text.resize(static_cast<size_t>(aSettings.maxNameLength) + 1U);
         m_buckets.resize(64U, nullptr);
         m_otherNames.name = "(other names)";
         m_otherNames.hash = Hash::text(0U, m_otherNames.name.c_str());
-        m_name = "thread " + std::to_string(aId);
+        m_name = aName;
     }
-    ThreadRecorder(const ThreadRecorder&) = delete;
-    ThreadRecorder& operator=(const ThreadRecorder&) = delete;
+    TrackRecorder(const TrackRecorder&) = delete;
+    TrackRecorder& operator=(const TrackRecorder&) = delete;
 
     // --- the thread ---
 
@@ -133,7 +143,7 @@ public:
         event.frame = aFrame;
         event.kind = aKind;
         event.pKey = apKey;
-        event.pLabel = m_findLabel((apSection != nullptr) ? apSection : "", m_format(apFormat, aArgs));
+        event.pLabel = getLabel(apSection, apFormat, aArgs);
         event.time = m_pClock();  // last : the zone does not pay for its own name
         ++m_openCount;
         m_push(event);
@@ -149,6 +159,29 @@ public:
     void endDropped() {
         --m_droppedDepth;
     }
+    // The events whose times are known later : the caller keeps their order, and never
+    // writes an end without its begin. False : no room before the next collect.
+    bool write(const Event& aEvent) {
+        const uint64_t used = m_head.count.load(std::memory_order_relaxed) - m_tail.count.load(std::memory_order_acquire);
+        if (used >= m_ring.size()) {
+            return false;
+        }
+        m_push(aEvent);
+        return true;
+    }
+    const Label* getLabel(const char* apSection, const char* apFormat, va_list aArgs) {
+        return m_findLabel((apSection != nullptr) ? apSection : "", m_format(apFormat, aArgs));
+    }
+    void countDroppedZone() {
+        m_droppedZones.fetch_add(1U, std::memory_order_relaxed);
+    }
+    // After the events it speaks of : who reads it before them never believes a frame over too early.
+    void setWaitingFrame(uint64_t aFrame) {
+        m_waitingFrame.store(aFrame, std::memory_order_release);
+    }
+    uint64_t now() const {
+        return m_pClock();
+    }
     bool hasOpenZone() const {
         return (m_openCount > 0U) || (m_droppedDepth > 0U);
     }
@@ -160,6 +193,9 @@ public:
 
     uint64_t getId() const {
         return m_id;
+    }
+    TrackKind getKind() const {
+        return m_kind;
     }
     std::thread::id getThreadId() const {
         return m_threadId;
@@ -187,6 +223,9 @@ public:
 
     // --- the collect ---
 
+    uint64_t getWaitingFrame() const {
+        return m_waitingFrame.load(std::memory_order_acquire);
+    }
     uint64_t getDroppedZones() const {
         return m_droppedZones.load(std::memory_order_relaxed);
     }

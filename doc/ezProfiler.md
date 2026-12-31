@@ -3,7 +3,7 @@
 Where the time goes, zone by zone, on every thread of an app. It measures and gives plain data : it draws nothing, and
 knows nothing of who draws it. `include/ezlibs/ezProfiler/ezProfiler.hpp`, namespace `ez::profiler`, C++11.
 
-Only the cpu for now, the gpu is described at the end.
+The cpu first, then the gpu, with OpenGL.
 
 ## Measure
 
@@ -48,7 +48,7 @@ for (const auto& track : profiler.getTracks()) {
 
 |Type|What it is|
 |-|-|
-|`Track`|one thread : its name, its past in trees, what it runs now, the averages of its zones|
+|`Track`|one thread, or one context of the gpu : its name, its past in trees, what it runs now, the averages of its zones|
 |`Tree`|a zone opened with none around it and all that ran inside, a parent before its children|
 |`Zone`|one call. A zone called three times is there three times|
 |`Frame`|one turn of the main loop. A tree says the frame it began in, 0 when none|
@@ -76,7 +76,7 @@ Given to `setSettings`, brought back in their bounds.
 |Setting|Default|What it does|
 |-|-|-|
 |`averageFrames`|60|how many calls of a zone make its average|
-|`eventsPerThread`|16384|what a thread can write between two collects, two per zone|
+|`eventsPerThread`|16384|what a track can take between two collects, two per zone|
 |`maxEndedTracks`|32|the tracks kept once their thread is over|
 |`maxFrames`|300|the past kept|
 |`maxNameLength`|256|a longer name is cut, never in the middle of a character|
@@ -95,18 +95,93 @@ wrong, it says what it lacks.
 A plugin has its own profiler on windows. Its app gives it the right one : `Profiler::setCurrent(pProfilerOfTheApp)`,
 and back to null before the profiler is destroyed. A thread keeps one track, whoever writes to it.
 
-## The gpu, to come
+## The gpu
 
-Nothing of it is written yet. What it has to do, so that one shape serves OpenGL, Vulkan, DirectX and Metal :
+A context of the gpu is a track like a thread, with the same trees and the same zones, on the same clock. Only its times
+come later : they are read a few frames after the commands, without ever waiting for them.
 
-|Step|OpenGL|Vulkan, DirectX 12|Metal|
-|-|-|-|-|
-|a track is|a context|a queue|a queue|
-|a zone is written in|the current context|a command buffer, from any thread|an encoder|
-|its two times are|`glQueryCounter`|timestamps in a query pool|samples in a counter buffer, between passes on some gpus|
-|they are read|later, in the same context|once the fence of the frame is passed|once the command buffer is over|
-|the clock is matched with the cpu by|`GL_TIMESTAMP`|calibrated timestamps|`sampleTimestamps`|
+### OpenGL
 
-- The times are never waited for : they come a few frames later, and join the frame that asked for them by its number.
-- The gpu gives the same `Track`, `Tree` and `Zone` as a thread : who draws them has nothing to learn.
-- A gpu that has no timestamp says it, and only the cpu is measured.
+`#include <ezlibs/ezProfiler/opengl.hpp>`. OpenGL 3.3 or `GL_ARB_timer_query`. It includes no header of opengl : it takes
+its functions from the loader you give, `glfwGetProcAddress` or any other.
+
+```cpp
+// the context is current
+std::string error;
+auto pGpu = ez::profiler::GlTrack::create("gpu", glfwGetProcAddress, ez::profiler::Profiler::ref(), &error);
+// null : this context measures no time, error says why. Only the cpu is measured then
+
+void loop() {
+    {
+        EZ_PROFILER_FRAME("app", "Frame");
+        EZ_PROFILER_GPU_SCOPE("render", "node %s", name);  // the commands of the block
+        draw();
+    }
+    swapBuffers();
+    EZ_PROFILER_GPU_RESOLVE();  // reads the times that came, even while nothing records
+    profiler.collect();
+}
+
+pGpu.reset();  // while its context is still current
+```
+
+`EZ_PROFILER_GPU_SCOPE_KEY` is the one of the cpu. `EZ_PROFILER_STRIP` empties these macros too.
+
+### Which frame to show
+
+The last frame has no gpu time yet. `profiler.getLastCompleteFrame()` gives the last one that is whole, cpu and gpu ;
+0 when there is none. `Track::waitingFrame` says what a track still waits for.
+
+### Several contexts, shared or not
+
+The timers of a context are not seen by the ones it shares its textures with : each context has its own track, made and
+read on the thread where it is current.
+
+```cpp
+void worker() {
+    makeCurrent(sharedContext);
+    auto pGpu = ez::profiler::GlTrack::create("gpu bake", glfwGetProcAddress);
+    while (waitForJob()) {
+        {
+            EZ_PROFILER_GPU_SCOPE("bake", "glyphs");
+            bake();
+        }
+        pGpu->finish();  // waits for the times : this thread is about to sleep, nobody would read them
+    }
+}
+```
+
+- A thread that goes from one context to another says it : `GpuTrack::setCurrent(pTrack)`, null for none. A plugin says
+  it too on its side.
+- A context that moves to another thread takes its track with it : `setCurrent(nullptr)` on the first, then
+  `setCurrent(pTrack)` on the second.
+- The gpu shares itself between the contexts : a zone also counts the time the gpu spent on another one meanwhile.
+
+### Good to know
+
+- A begin is the moment the commands before it are done, an end the moment its own are done. The zones follow each other,
+  and the commands that overlap on the gpu are counted once.
+- A frame longer than `gpuTimers` loses zones, counted in `droppedZones`, like on the cpu.
+- A context that stops reading its times holds the others back `maxGpuDelay` frames at most.
+- `EzLibs_TestOpengl TestEzGL_Profiler_SharedContexts` is a whole example.
+
+|Setting|Default|What it does|
+|-|-|-|
+|`gpuTimers`|16384|the times a track can wait for, two per zone|
+|`gpuClockPeriod`|1000|in milliseconds, how often the clocks of the gpu and of the cpu are matched again|
+|`maxGpuDelay`|10|in frames, a frame is not waited for past it|
+
+The first two are for the tracks made after the call.
+
+### Another api
+
+`GpuTrack`, in `gpu.hpp`, holds all that is not opengl : the names, the order, the late times, the clocks. An api gives
+three functions, `m_writeTimer`, `m_readTimer` and `m_readClocks`. Vulkan, DirectX and Metal are not written yet :
+
+|Step|Vulkan, DirectX 12|Metal|
+|-|-|-|
+|a track is|a queue|a queue|
+|a zone is written in|a command buffer, from any thread|an encoder|
+|its two times are|timestamps in a query pool|samples in a counter buffer, between passes on some gpus|
+|they are read|once the fence of the frame is passed|once the command buffer is over|
+|the clocks are matched by|calibrated timestamps|`sampleTimestamps`|

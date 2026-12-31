@@ -12,6 +12,7 @@
 #include <TestEzGLCamera.h>
 #include <TestEzGLSdfMap.h>
 #include <TestEzGLInfos.h>
+#include <TestEzGLProfiler.h>
 
 #include <ezlibs/ezLog.hpp>
 
@@ -38,6 +39,7 @@ bool TestOpengl(const std::string& vTest) {
     else IfTestCollectionExist(TestEzGL_Program);
     else IfTestCollectionExist(TestEzGL_Camera);
     else IfTestCollectionExist(TestEzGL_SdfMap);
+    else IfTestCollectionExist(TestEzGL_Profiler);
     return false;
 }
 

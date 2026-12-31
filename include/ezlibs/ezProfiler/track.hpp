@@ -29,7 +29,7 @@ SOFTWARE.
 // What the profiler gives to read : plain data, that says nothing of who measured
 // it nor of who draws it.
 //
-//   Track : one line of time (a thread), its past in trees
+//   Track : one line of time (a thread, a context of the gpu), its past in trees
 //   Tree  : a zone opened with none around it, and all that ran inside
 //   Zone  : one call, from its begin to its end
 //   Frame : one turn of the main loop, its number is written on the trees
@@ -159,10 +159,17 @@ public:
     }
 };
 
+enum TrackKind {
+    TrackKind_Thread = 0,
+    TrackKind_Gpu  // a context or a queue : its times come a few frames after the zones
+};
+
 struct Track {
     uint64_t id{};
+    TrackKind kind{TrackKind_Thread};
     std::string name;
-    bool alive{true};         // its thread still runs
+    bool alive{true};         // its thread still runs, its context still lives
+    uint64_t waitingFrame{};  // the oldest frame whose times did not all come yet, 0 = none
     uint64_t droppedZones{};  // the zones there was no room for
     size_t zoneCount{};       // in the trees below
     std::deque<Tree> trees;   // the oldest first

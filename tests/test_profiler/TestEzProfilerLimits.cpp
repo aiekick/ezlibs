@@ -64,6 +64,8 @@ bool TestEzProfilerLimits_Settings() {
     ez::profiler::Settings settings;
     settings.averageFrames = 0U;
     settings.eventsPerThread = 0U;
+    settings.gpuClockPeriod = 0U;
+    settings.gpuTimers = 0U;
     settings.maxEndedTracks = 0U;
     settings.maxFrames = 0U;
     settings.maxNameLength = 0U;
@@ -73,6 +75,8 @@ bool TestEzProfilerLimits_Settings() {
     const auto clamped = inUse.profiler.getSettings();
     CTEST_ASSERT(clamped.averageFrames == 1U);
     CTEST_ASSERT(clamped.eventsPerThread == 16U);
+    CTEST_ASSERT(clamped.gpuClockPeriod == 1U);
+    CTEST_ASSERT(clamped.gpuTimers == 4U);
     CTEST_ASSERT(clamped.maxFrames == 1U);
     CTEST_ASSERT(clamped.maxNameLength == 8U);
     CTEST_ASSERT(clamped.maxNamesPerThread == 1U);
@@ -89,10 +93,12 @@ bool TestEzProfilerLimits_Settings() {
     CTEST_ASSERT(inUse.profiler.getTracks()[0].trees.size() == 1U);
     settings.averageFrames = UINT32_MAX;
     settings.eventsPerThread = UINT32_MAX;
+    settings.gpuTimers = UINT32_MAX;
     settings.maxFrames = UINT32_MAX;
     inUse.profiler.setSettings(settings);
     CTEST_ASSERT(inUse.profiler.getSettings().averageFrames < UINT32_MAX);
     CTEST_ASSERT(inUse.profiler.getSettings().eventsPerThread < UINT32_MAX);
+    CTEST_ASSERT(inUse.profiler.getSettings().gpuTimers < UINT32_MAX);
     CTEST_ASSERT(inUse.profiler.getSettings().maxFrames < UINT32_MAX);
     return true;
 }

@@ -1,4 +1,5 @@
 #include <TestEzProfilerFrames.h>
+#include <TestEzProfilerGpu.h>
 #include <TestEzProfilerLimits.h>
 #include <TestEzProfilerSwitch.h>
 #include <TestEzProfilerThreads.h>
@@ -15,6 +16,7 @@
 
 bool TestProfiler(const std::string& vTest) {
     IfTestCollectionExist(TestEzProfilerFrames);
+    else IfTestCollectionExist(TestEzProfilerGpu);
     else IfTestCollectionExist(TestEzProfilerLimits);
     else IfTestCollectionExist(TestEzProfilerSwitch);
     else IfTestCollectionExist(TestEzProfilerThreads);
