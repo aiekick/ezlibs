@@ -5,6 +5,20 @@ knows nothing of who draws it. `include/ezlibs/ezProfiler/ezProfiler.hpp`, names
 
 The cpu first, then the gpu, with OpenGL.
 
+## One file
+
+`single_include/ezProfiler.hpp` is the same library in ONE self-contained header,
+the OpenGL tracks included : a project that does not have ezLibs copies it. It is
+made from the sources, never edited :
+
+```
+cmake -DEZ_PROFILER_MODE=write -P single_include/amalgamate_ezprofiler.cmake
+```
+
+A program holds one ezProfiler : a file that meets two of them stops the build and
+says so. `EZ_PROFILER_VERSION` changes when the api does, for the code that is
+written for one.
+
 ## Measure
 
 ```cpp

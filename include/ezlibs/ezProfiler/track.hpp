@@ -36,6 +36,13 @@ SOFTWARE.
 //
 // Every time is in nanoseconds, on one clock for all the tracks.
 
+// Raised when what is given here, or how it is measured, changes in a way its readers
+// must follow : they say the one they were written for.
+#ifdef EZ_PROFILER_VERSION
+#error "ezProfiler comes twice in this file, from two places : keep one of them (ezlibs, or the copy a library carries)"
+#endif
+#define EZ_PROFILER_VERSION 1
+
 #include <cstddef>
 #include <cstdint>
 #include <deque>

@@ -46,6 +46,27 @@ bool TestEzProfilerSwitch_OffLooksAtNothing() {
     return true;
 }
 
+// the scopes written without the macros obey the switch too
+bool TestEzProfilerSwitch_OffScopeWritesNothing() {
+    TestProfilerInUse inUse;
+    const auto write = [&inUse]() {
+        ez::profiler::Scope frame;
+        frame.beginFrame(inUse.profiler, "app", "frame");
+        ez::profiler::Scope zone;
+        zone.begin(inUse.profiler, nullptr, "app", "zone");
+    };
+    write();
+    inUse.profiler.setPaused(true);
+    write();
+    inUse.profiler.setPaused(false);
+    inUse.profiler.setActive(false);
+    write();
+    inUse.profiler.collect();
+    CTEST_ASSERT(inUse.profiler.getTracks().size() == 1U);
+    CTEST_ASSERT(inUse.profiler.getTracks()[0].trees.size() == 1U);
+    return true;
+}
+
 bool TestEzProfilerSwitch_PauseEndsTheFrame() {
     TestProfilerInUse inUse;
     {
@@ -147,6 +168,7 @@ bool TestEzProfilerSwitch_Stripped() {
 bool TestEzProfilerSwitch(const std::string& vTest) {
     IfTestExist(TestEzProfilerSwitch_OffByDefault);
     else IfTestExist(TestEzProfilerSwitch_OffLooksAtNothing);
+    else IfTestExist(TestEzProfilerSwitch_OffScopeWritesNothing);
     else IfTestExist(TestEzProfilerSwitch_PauseEndsTheFrame);
     else IfTestExist(TestEzProfilerSwitch_StartInsideAFrame);
     else IfTestExist(TestEzProfilerSwitch_ClearWithOpenZones);

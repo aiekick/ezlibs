@@ -299,7 +299,7 @@ public:
     // As Scope::begin. Once per scope.
     EZ_PROFILER_PRINTF(5, 6)
     void begin(GpuTrack& aTrack, const void* apKey, const char* apSection, const char* apFormat, ...) {
-        if (m_state != State_None) {
+        if ((m_state != State_None) || !aTrack.isRecording()) {
             return;
         }
         m_pTrack = &aTrack;

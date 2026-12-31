@@ -639,7 +639,7 @@ public:
         }
     }
     // apKey tells apart two zones of the same name under the same parent, null when
-    // the name is enough. Once per scope.
+    // the name is enough. Once per scope. Nothing when the profiler records nothing.
     EZ_PROFILER_PRINTF(5, 6)
     void begin(Profiler& aProfiler, const void* apKey, const char* apSection, const char* apFormat, ...) {
         va_list args;
@@ -658,7 +658,7 @@ public:
 
 private:
     void m_begin(Profiler& aProfiler, EventKind aKind, const void* apKey, const char* apSection, const char* apFormat, va_list aArgs) {
-        if (m_state != State_None) {
+        if ((m_state != State_None) || !aProfiler.isRecording()) {
             return;
         }
         m_pProfiler = &aProfiler;

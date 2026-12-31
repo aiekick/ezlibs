@@ -346,6 +346,8 @@ bool TestEzProfilerGpu_OffLooksAtNothing() {
     {
         EZ_PROFILER_GPU_SCOPE("app", "zone %d", ++callCount);
         EZ_PROFILER_GPU_SCOPE_KEY(&gpu, "app", "zone %d", ++callCount);
+        ez::profiler::GpuScope written;  // without the macros
+        written.begin(gpu, nullptr, "app", "zone");
     }
     CTEST_ASSERT((callCount == 0) && (gpu.timerCount == 0U));
     return true;

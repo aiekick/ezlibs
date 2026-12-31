@@ -69,6 +69,7 @@ AddTest(TestEzProfilerFrames_AveragesForget)
 
 AddTest(TestEzProfilerSwitch_OffByDefault)
 AddTest(TestEzProfilerSwitch_OffLooksAtNothing)
+AddTest(TestEzProfilerSwitch_OffScopeWritesNothing)
 AddTest(TestEzProfilerSwitch_PauseEndsTheFrame)
 AddTest(TestEzProfilerSwitch_StartInsideAFrame)
 AddTest(TestEzProfilerSwitch_ClearWithOpenZones)
@@ -114,3 +115,12 @@ AddTest(TestEzProfilerGpu_OffLooksAtNothing)
 AddTest(TestEzProfilerGpu_EndedContextStays)
 AddTest(TestEzProfilerGpu_ProfilerGoesFirst)
 AddTest(TestEzProfilerGpu_ContextsOnThreads)
+
+##########################################################
+## AMALGAMATION ##########################################
+##########################################################
+
+# the amalgamation committed in single_include/ is the one the sources make
+add_test(NAME TestEzProfilerAmalgamation_UpToDate
+	COMMAND ${CMAKE_COMMAND} -DEZ_PROFILER_MODE=check -P ${EZ_LIBS_INCLUDE_DIR}/../single_include/amalgamate_ezprofiler.cmake)
+set_tests_properties(TestEzProfilerAmalgamation_UpToDate PROPERTIES LABELS ezlibs)
