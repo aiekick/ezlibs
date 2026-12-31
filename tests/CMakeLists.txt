@@ -16,6 +16,7 @@ option(TESTING_MCP "Enable testing of the MCP server lib" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_MESH "Enable testing of the mesh readers" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_MISC "Enable testing of Misc related libs" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_OPENGL "Enable testing of Opengl related libs" ${EZ_LIBS_LOCAL_DEV})
+option(TESTING_PROFILER "Enable testing of the profiler" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_TIME "Enable testing of Time related libs" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_TTF "Enable testing of TTF related libs" ${EZ_LIBS_LOCAL_DEV})
 option(TESTING_SVG "Enable testing of Svg related libs" ${EZ_LIBS_LOCAL_DEV})
@@ -116,6 +117,10 @@ endif()
 
 if (TESTING_OPENGL)
 	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test_opengl)
+endif()
+
+if (TESTING_PROFILER)
+	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test_profiler)
 endif()
 
 if (TESTING_TTF)
