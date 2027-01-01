@@ -3,6 +3,7 @@
 #include <TestEzProfilerLimits.h>
 #include <TestEzProfilerSwitch.h>
 #include <TestEzProfilerThreads.h>
+#include <TestEzProfilerVulkan.h>
 #include <TestEzProfilerZones.h>
 
 #include <ezlibs/ezCTest.hpp>
@@ -20,6 +21,7 @@ bool TestProfiler(const std::string& vTest) {
     else IfTestCollectionExist(TestEzProfilerLimits);
     else IfTestCollectionExist(TestEzProfilerSwitch);
     else IfTestCollectionExist(TestEzProfilerThreads);
+    else IfTestCollectionExist(TestEzProfilerVulkan);
     else IfTestCollectionExist(TestEzProfilerZones);
     return false;
 }

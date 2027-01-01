@@ -129,23 +129,16 @@ protected:
         m_functions.pGetQueryObjectui64v(query, GlEnum_QueryResult, &aoTime);
         return true;
     }
-    // The time of the gpu is read between two times of the cpu : the closest pair is kept,
-    // a thread put aside in between would shift all the track.
     bool m_readClocks(uint64_t& aoCpuTime, uint64_t& aoGpuTime) override {
-        const int32_t tryCount = 4;
-        uint64_t bestGap = UINT64_MAX;
-        for (int32_t tryIdx = 0; tryIdx < tryCount; ++tryIdx) {
-            int64_t gpuTime = 0;
-            const auto before = m_readCpuClock();
-            m_functions.pGetInteger64v(GlEnum_Timestamp, &gpuTime);
-            const auto gap = m_readCpuClock() - before;
-            if ((gpuTime != 0) && (gap < bestGap)) {
-                bestGap = gap;
-                aoCpuTime = before + (gap / 2U);
-                aoGpuTime = static_cast<uint64_t>(gpuTime);
-            }
-        }
-        return bestGap != UINT64_MAX;
+        return m_matchClocks(
+            [this](uint64_t& aoTime) {
+                int64_t gpuTime = 0;
+                m_functions.pGetInteger64v(GlEnum_Timestamp, &gpuTime);
+                aoTime = static_cast<uint64_t>(gpuTime);
+                return gpuTime != 0;
+            },
+            aoCpuTime,
+            aoGpuTime);
     }
 
 private:

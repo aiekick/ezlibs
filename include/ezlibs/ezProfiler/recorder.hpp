@@ -57,6 +57,7 @@ struct Settings {
     uint32_t maxEndedTracks{32};       // the tracks kept once their thread is over
     uint32_t maxFrames{300};           // the past kept
     uint32_t maxGpuDelay{10};          // in frames : a frame is not waited for past it
+    uint32_t maxGpuWait{1000};         // in milliseconds : a time that is waited for and still not there is lost, its commands were never sent
     uint32_t maxNameLength{256};       // a longer name is cut
     uint32_t maxNamesPerThread{4096};  // the different names of a thread, the others share one
     uint32_t maxZonesPerTrack{65536};  // the past kept of a track, whatever the frames say

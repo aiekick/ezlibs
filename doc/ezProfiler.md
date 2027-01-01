@@ -3,12 +3,12 @@
 Where the time goes, zone by zone, on every thread of an app. It measures and gives plain data : it draws nothing, and
 knows nothing of who draws it. `include/ezlibs/ezProfiler/ezProfiler.hpp`, namespace `ez::profiler`, C++11.
 
-The cpu first, then the gpu, with OpenGL.
+The cpu first, then the gpu, with OpenGL or Vulkan.
 
 ## One file
 
 `single_include/ezProfiler.hpp` is the same library in ONE self-contained header,
-the OpenGL tracks included : a project that does not have ezLibs copies it. It is
+the OpenGL and Vulkan tracks included, as in `ezProfiler/all.hpp` : a project that does not have ezLibs copies it. It is
 made from the sources, never edited :
 
 ```
@@ -111,7 +111,7 @@ and back to null before the profiler is destroyed. A thread keeps one track, who
 
 ## The gpu
 
-A context of the gpu is a track like a thread, with the same trees and the same zones, on the same clock. Only its times
+A context of OpenGL, a queue of Vulkan, is a track like a thread, with the same trees and the same zones, on the same clock. Only its times
 come later : they are read a few frames after the commands, without ever waiting for them.
 
 ### OpenGL
@@ -140,6 +140,52 @@ pGpu.reset();  // while its context is still current
 ```
 
 `EZ_PROFILER_GPU_SCOPE_KEY` is the one of the cpu. `EZ_PROFILER_STRIP` empties these macros too.
+
+### Vulkan
+
+`#include <ezlibs/ezProfiler/vulkan.hpp>`. It includes no header of vulkan either : the handles are yours, the functions
+come from your loader. The device is created with two things, that the drivers of desktop all have :
+
+- the feature `hostQueryReset`, of Vulkan 1.2 or `VK_EXT_host_query_reset` : the cpu clears a time before its use, no
+  command does it, so a zone may begin inside a render pass ;
+- the extension `VK_KHR_calibrated_timestamps`, or `VK_EXT_calibrated_timestamps` : the clock of the gpu is read without
+  a command.
+
+```cpp
+ez::profiler::VkTrackInfo info;
+info.pDevice = device;
+info.timestampPeriod = properties.limits.timestampPeriod;            // VkPhysicalDeviceProperties
+info.timestampValidBits = families[queueFamily].timestampValidBits;  // VkQueueFamilyProperties
+std::string error;
+auto pGpu = ez::profiler::VkTrack::create(
+    "gpu", info, [device](const char* apName) { return vkGetDeviceProcAddr(device, apName); }, ez::profiler::Profiler::ref(), &error);
+// null : this queue measures no time, error says why. Only the cpu is measured then
+
+void loop() {
+    vkBeginCommandBuffer(commandBuffer, &beginInfo);
+    pGpu->setCommandBuffer(commandBuffer);  // the zones are written there from now on
+    {
+        EZ_PROFILER_GPU_SCOPE("render", "node %s", name);  // the same macros, in a render pass or not
+        record(commandBuffer);
+    }
+    pGpu->setCommandBuffer(nullptr);  // nowhere : a zone is nothing
+    vkEndCommandBuffer(commandBuffer);
+    vkQueueSubmit(...);
+    EZ_PROFILER_GPU_RESOLVE();
+    profiler.collect();
+}
+
+vkDeviceWaitIdle(device);
+pGpu.reset();  // while the device is still there
+```
+
+- A track is what ONE thread records for ONE queue, in the order of its submissions. Another thread, or another queue,
+  has its own track.
+- A zone may begin in a command buffer and end in the next one. A command buffer is sent once : one that is sent again
+  would write its times twice.
+- `finish()` waits for the times, and looks at them from time to time : wait for your fence first, the thread sleeps
+  better there. Commands that were never sent have no time : `finish()` leaves them after `maxGpuWait`, and their zones last
+  nothing.
 
 ### Which frame to show
 
@@ -184,18 +230,20 @@ void worker() {
 |`gpuTimers`|16384|the times a track can wait for, two per zone|
 |`gpuClockPeriod`|1000|in milliseconds, how often the clocks of the gpu and of the cpu are matched again|
 |`maxGpuDelay`|10|in frames, a frame is not waited for past it|
+|`maxGpuWait`|1000|in milliseconds, `finish()` does not wait longer for commands that were never sent|
 
-The first two are for the tracks made after the call.
+All but `maxGpuDelay` are for the tracks made after the call.
 
 ### Another api
 
-`GpuTrack`, in `gpu.hpp`, holds all that is not opengl : the names, the order, the late times, the clocks. An api gives
-three functions, `m_writeTimer`, `m_readTimer` and `m_readClocks`. Vulkan, DirectX and Metal are not written yet :
+`GpuTrack`, in `gpu.hpp`, holds all that is common to the apis : the names, the order, the late times, the clocks. An api gives
+three functions, `m_writeTimer`, `m_readTimer` and `m_readClocks`, and a fourth, `m_canWrite`, when a command needs a place to be
+written in. DirectX and Metal are not written yet :
 
-|Step|Vulkan, DirectX 12|Metal|
+|Step|DirectX 12|Metal|
 |-|-|-|
 |a track is|a queue|a queue|
-|a zone is written in|a command buffer, from any thread|an encoder|
-|its two times are|timestamps in a query pool|samples in a counter buffer, between passes on some gpus|
+|a zone is written in|a command list|an encoder|
+|its two times are|timestamps in a query heap|samples in a counter buffer, between passes on some gpus|
 |they are read|once the fence of the frame is passed|once the command buffer is over|
-|the clocks are matched by|calibrated timestamps|`sampleTimestamps`|
+|the clocks are matched by|`GetClockCalibration`|`sampleTimestamps`|

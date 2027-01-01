@@ -326,6 +326,7 @@ private:
         settings.gpuClockPeriod = m_clampValue(settings.gpuClockPeriod, 1U, 3600U * 1000U);
         settings.gpuTimers = m_clampValue(settings.gpuTimers, 4U, 64U * million);
         settings.maxFrames = m_clampValue(settings.maxFrames, 1U, million);
+        settings.maxGpuWait = m_clampValue(settings.maxGpuWait, 1U, 3600U * 1000U);
         settings.maxNameLength = m_clampValue(settings.maxNameLength, 8U, million);
         settings.maxNamesPerThread = m_clampValue(settings.maxNamesPerThread, 1U, 64U * million);
         settings.maxZonesPerTrack = m_clampValue(settings.maxZonesPerTrack, 1U, 1024U * million);

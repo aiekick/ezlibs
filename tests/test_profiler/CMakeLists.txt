@@ -117,6 +117,18 @@ AddTest(TestEzProfilerGpu_ProfilerGoesFirst)
 AddTest(TestEzProfilerGpu_ContextsOnThreads)
 
 ##########################################################
+## TESTS PROFILER VULKAN #################################
+##########################################################
+
+AddTest(TestEzProfilerVulkan_Times)
+AddTest(TestEzProfilerVulkan_NotSentYet)
+AddTest(TestEzProfilerVulkan_NeverSent)
+AddTest(TestEzProfilerVulkan_CounterTurns)
+AddTest(TestEzProfilerVulkan_CommandBuffers)
+AddTest(TestEzProfilerVulkan_Refused)
+AddTest(TestEzProfilerVulkan_End)
+
+##########################################################
 ## AMALGAMATION ##########################################
 ##########################################################
 

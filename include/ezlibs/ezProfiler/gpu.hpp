@@ -83,6 +83,7 @@ private:
     uint64_t m_clockOffset{};   // cpu - gpu, it wraps as they do
     uint64_t m_clockTime{};     // when it was measured
     uint64_t m_clockPeriod{};
+    uint64_t m_maxWait{};
     bool m_clockKnown{false};
 
 public:
@@ -114,7 +115,7 @@ public:
     GpuTrack& operator=(const GpuTrack&) = delete;
 
     bool isRecording() const {
-        return !m_pRecorder->isOrphan() && m_pProfiler->isRecording();
+        return !m_pRecorder->isOrphan() && m_pProfiler->isRecording() && m_canWrite();
     }
     void setName(const std::string& aName) {
         m_pRecorder->setName(aName);
@@ -128,7 +129,8 @@ public:
         m_resolve(false);
     }
     // The same, and waits for all of them. For a context that goes to sleep, with nobody
-    // to come back and read : a worker at the end of its job.
+    // to come back and read : a worker at the end of its job. A time that is not there
+    // after Settings::maxGpuWait never comes : its commands were not sent.
     void finish() {
         m_resolve(true);
     }
@@ -167,6 +169,7 @@ protected:
         m_pRecorder = aProfiler.m_addGpuRecorder(aName, settings);
         m_pendings.resize(TrackRecorder::roundUp(settings.gpuTimers));
         m_clockPeriod = static_cast<uint64_t>(settings.gpuClockPeriod) * 1000000U;
+        m_maxWait = static_cast<uint64_t>(settings.maxGpuWait) * 1000000U;
     }
     size_t m_getTimerCount() const {
         return m_pendings.size();
@@ -175,9 +178,38 @@ protected:
         return m_pRecorder->now();
     }
 
+    uint64_t m_getMaxWait() const {
+        return m_maxWait;  // in nanoseconds
+    }
+    // The time of the gpu is read between two times of the cpu : the closest pair is kept,
+    // a thread put aside in between would shift all the track. aReadGpuClock(uint64_t&)
+    // says false when it has no time.
+    template <typename TReadGpuClock>
+    bool m_matchClocks(TReadGpuClock aReadGpuClock, uint64_t& aoCpuTime, uint64_t& aoGpuTime) const {
+        const int32_t tryCount = 4;
+        uint64_t bestGap = UINT64_MAX;
+        for (int32_t tryIdx = 0; tryIdx < tryCount; ++tryIdx) {
+            uint64_t gpuTime = 0U;
+            const auto before = m_readCpuClock();
+            const bool read = aReadGpuClock(gpuTime);
+            const auto gap = m_readCpuClock() - before;
+            if (read && (gap < bestGap)) {
+                bestGap = gap;
+                aoCpuTime = before + (gap / 2U);
+                aoGpuTime = gpuTime;
+            }
+        }
+        return bestGap != UINT64_MAX;
+    }
+
+    // False : there is nowhere to write a command now. No zone begins then, and one that
+    // ends takes the last time known.
+    virtual bool m_canWrite() const {
+        return true;
+    }
     // Asks for the time at which the commands written so far are done.
     virtual void m_writeTimer(size_t aTimerIdx) = 0;
-    // In nanoseconds. False : it is not there yet, never when aWait.
+    // In nanoseconds. False : it is not there yet, and when aWait it never comes.
     virtual bool m_readTimer(size_t aTimerIdx, bool aWait, uint64_t& aoTime) = 0;
     // The two clocks at the same moment. False : they can not be read now.
     virtual bool m_readClocks(uint64_t& aoCpuTime, uint64_t& aoGpuTime) = 0;
@@ -194,7 +226,7 @@ private:
         pending.event = aEvent;
         pending.event.frame = m_rootFrame;
         pending.event.time = m_pRecorder->now();
-        pending.timed = (m_getCurrentRef() == this);
+        pending.timed = (m_getCurrentRef() == this) && m_canWrite();
         if (pending.timed) {
             m_writeTimer(pendingIdx);
         }
@@ -210,18 +242,24 @@ private:
             return;
         }
         const auto oldTail = m_tail;
+        bool wait = aWait;
         for (; m_tail != m_head; ++m_tail) {
             const auto pendingIdx = static_cast<size_t>(m_tail) & (m_pendings.size() - 1U);
             const auto& pending = m_pendings[pendingIdx];
             uint64_t gpuTime = 0U;
-            if (pending.timed && !m_readTimer(pendingIdx, aWait, gpuTime)) {
-                break;
+            bool timed = pending.timed;
+            if (timed && !m_readTimer(pendingIdx, wait, gpuTime)) {
+                if (!aWait) {
+                    break;
+                }
+                timed = false;  // lost, and the ones sent with it are not waited for again
+                wait = false;
             }
             if (m_readDepth == 0U) {
                 m_updateClock(false);  // between two trees only : a duration is never made of two offsets
             }
             auto event = pending.event;
-            event.time = pending.timed ? m_toCpuTime(gpuTime, pending.event.time) : m_lastTime;
+            event.time = timed ? m_toCpuTime(gpuTime, pending.event.time) : m_lastTime;
             if (event.time < m_lastTime) {
                 event.time = m_lastTime;
             }

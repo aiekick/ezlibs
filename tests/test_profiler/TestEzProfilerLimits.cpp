@@ -68,6 +68,7 @@ bool TestEzProfilerLimits_Settings() {
     settings.gpuTimers = 0U;
     settings.maxEndedTracks = 0U;
     settings.maxFrames = 0U;
+    settings.maxGpuWait = 0U;
     settings.maxNameLength = 0U;
     settings.maxNamesPerThread = 0U;
     settings.maxZonesPerTrack = 0U;
@@ -78,6 +79,7 @@ bool TestEzProfilerLimits_Settings() {
     CTEST_ASSERT(clamped.gpuClockPeriod == 1U);
     CTEST_ASSERT(clamped.gpuTimers == 4U);
     CTEST_ASSERT(clamped.maxFrames == 1U);
+    CTEST_ASSERT(clamped.maxGpuWait == 1U);
     CTEST_ASSERT(clamped.maxNameLength == 8U);
     CTEST_ASSERT(clamped.maxNamesPerThread == 1U);
     CTEST_ASSERT(clamped.maxZonesPerTrack == 1U);

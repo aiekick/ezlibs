@@ -41,7 +41,7 @@ SOFTWARE.
 #ifdef EZ_PROFILER_VERSION
 #error "ezProfiler comes twice in this file, from two places : keep one of them (ezlibs, or the copy a library carries)"
 #endif
-#define EZ_PROFILER_VERSION 1
+#define EZ_PROFILER_VERSION 2
 
 #include <cstddef>
 #include <cstdint>
